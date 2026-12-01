@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>evoGo · Caryoscopie</title>
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.14/dist/full.min.css" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-base-200 min-h-screen p-6">
+  <div class="navbar bg-base-100 rounded-box shadow mb-4 px-4">
+    <h1 class="text-xl font-bold">evoGo</h1>
+    <div class="badge badge-primary mx-2">v1.2.1</div>
+    <div class="badge badge-success">Caryoscopie</div>
+    <div class="ml-auto"><span id="conn" class="badge badge-error">hors ligne</span></div>
+  </div>
+
+  <div class="stats stats-vertical lg:stats-horizontal shadow mb-4 w-full bg-base-100">
+    <div class="stat"><div class="stat-title">Génération</div><div class="stat-value" id="stGen">-</div></div>
+    <div class="stat"><div class="stat-title">Fitness moyen</div><div class="stat-value" id="stAvg">-</div></div>
+    <div class="stat"><div class="stat-title">Meilleur phénotype</div><div class="stat-value text-primary" id="stBest">-</div></div>
+    <div class="stat"><div class="stat-title">Meilleure fitness</div><div class="stat-value text-success" id="stFit">-</div></div>
+    <div class="stat"><div class="stat-title">Évaluations</div><div class="stat-value" id="stEvals">-</div></div>
+  </div>
+
+  <div class="grid lg:grid-cols-2 gap-4">
+    <div class="card bg-base-100 shadow">
+      <div class="card-body">
+        <h2 class="card-title">Courbe de fitness par génération</h2>
+        <p class="text-xs opacity-60 -mt-1">évolution de la qualité des phénotypes au fil des générations</p>
+        <div id="chartBox" class="relative">
+          <svg id="chart" viewBox="0 0 640 220" class="w-full"></svg>
+          <div id="tip" class="hidden absolute z-50 bg-base-300 text-base-content text-xs rounded px-2 py-1 shadow pointer-events-none max-w-xs"></div>
+        </div>
+        <div class="flex flex-wrap gap-4 text-xs mt-1 opacity-80">
+          <span class="flex items-center gap-1"><span class="inline-block w-3 h-1 rounded bg-[#14b8a6]"></span>fitness moyenne</span>
+          <span class="flex items-center gap-1"><span class="inline-block w-3 h-1 rounded bg-[#4f46e5]"></span>meilleure fitness</span>
+          <span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 rounded bg-[#f59e0b]"></span>seuil élite (0.8)</span>
+          <span class="flex items-center gap-1"><span class="inline-block w-0.5 h-3 rounded bg-[#4f46e5]"></span>génération affichée</span>
+        </div>
+        <div class="flex flex-wrap gap-4 text-xs mt-1 opacity-80">
+          <span class="flex items-center gap-1"><span class="inline-block w-2 h-0.5 bg-[#14b8a6]"></span>vague ARN non-codants</span>
+          <span class="flex items-center gap-1"><span class="inline-block w-2 h-0.5 bg-[#f59e0b]"></span>vague lymphocytes</span>
+          <span class="flex items-center gap-1"><span class="inline-block w-2 h-0.5 bg-[#ef4444]"></span>vague enzymes</span>
+          <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full border border-[#ef4444]"></span>correction spectaculaire (Δ ≥ +0.2)</span>
+        </div>
+        <p id="chartImmuneNote" class="text-xs opacity-60 mt-1"></p>
+        <div class="flex items-center gap-3 mt-2">
+          <span class="text-sm whitespace-nowrap">Relecture</span>
+          <input type="range" id="range" min="0" max="0" value="0" class="range range-primary range-xs" />
+          <span id="rangeLabel" class="text-xs opacity-70 font-mono whitespace-nowrap">temps réel</span>
+        </div>
+      </div>
+    </div>
+    <div class="card bg-base-100 shadow">
+      <div class="card-body">
+        <h2 class="card-title">Chemin grammatical du meilleur phénotype</h2>
+        <div id="derivation" class="flex flex-wrap gap-1"></div>
+        <h3 class="mt-4 text-sm font-semibold">Génome du meilleur individu</h3>
+        <p id="genome" class="font-mono text-xs opacity-80 break-all">-</p>
+      </div>
+    </div>
+    <div class="card bg-base-100 shadow lg:col-span-2">
+      <div class="card-body">
+        <h2 class="card-title">Population (échantillon)</h2>
+        <div id="popBar" class="flex h-2 w-full rounded-full overflow-hidden bg-base-300 mt-1"></div>
+        <p id="popBarLegend" class="text-xs opacity-70 mt-1"></p>
+        <p id="popMeta" class="text-xs opacity-70"></p>
+        <div class="overflow-x-auto">
+          <table class="table table-sm">
+            <thead><tr><th>Phénotype</th><th>Fitness</th><th>Statut</th></tr></thead>
+            <tbody id="popBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="card bg-base-100 shadow lg:col-span-2">
+      <div class="card-body">
+        <h2 class="card-title">Rapport immunitaire</h2>
+        <div id="immune" class="text-sm"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

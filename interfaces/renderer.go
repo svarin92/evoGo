@@ -3,18 +3,26 @@
 // See the LICENSE file for details.
 package interfaces
 
+type ImmuneReport struct { 
+	Generation int
+	Template, Genome, Enzymes, Treated, Exhausted int 
+	BeforeAvg, AfterAvg float64
+    Notable []IndividualFix 
+}
+
+type IndividualFix struct { 
+	Phenotype string
+	Before, After float64
+    Mechanism string 
+}
+
 // IRenderer defines the contract for rendering.
 type IRenderer = interface {
 	DisplayIndividualDetails(provider IProductionHistoryProvider, generation int)
 	ExportToDOT(provider IProductionHistoryProvider, filename string) error
-	PrintGenomeCorrection(
-	provider IProductionHistoryProvider,
-	fitnessThreshold float64, 
-	afterCorrection bool,
-    averageFitness float64,
-	)
 	PrintGrammaticalDerivation(provider IProductionHistoryProvider)
 	PrintOriginalRules()
+	PrintImmuneReport(report ImmuneReport)	
 	PrintStats(provider IPopulationStatsProvider, generation int, generationSize int)
 	PrintSuccessfulProductions()
 }

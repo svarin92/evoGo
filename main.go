@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/svarin92/evoGo/ge"
 	"github.com/svarin92/evoGo/grammar"
 	"github.com/svarin92/evoGo/operators"
+	"github.com/svarin92/evoGo/webui"
 )
 
 // main.go - Implementation of a grammatical evolution (GE) algorithm to
@@ -19,6 +21,7 @@ import (
 
 var CLI struct {
 	File string `arg:"" type:"existingfile" help:"File to parse."`
+	Export string `optional:"" type:"path" help:"Path to the run history JSON file to be written after the evolution (e.g., docs/data/run.json), for the GitHub Pages demo."`
 }
 
 func main() {
@@ -90,9 +93,30 @@ func main() {
 		replacementFunc,    // Generational replacement function (here, elitist replacement)
 		selectionFunc,      // Parent selection function (here, tournament selection)
 		fitnessFunc,		// Evaluation function
+		ge.WithRendererFor(webui.ServerRendererFor(":8080")),
 	)
 	ctx.FatalIfErrorf(err, "failed to find the bestever individual")
 
 	// Display the best individual found after evolution.
 	fmt.Printf("Best individual: %s\n", bestEver)
+
+	// Demonstration export: after the evolution loop, the hub holds the 
+	// complete history of the run.
+	if CLI.Export != "" {
+    	f, err := os.Create(CLI.Export)
+    	ctx.FatalIfErrorf(err, "failed to create export file")
+    
+		if err := webui.ExportHistory(f); err != nil {
+    	    ctx.FatalIfErrorf(err, "failed to export history")
+    	}
+    
+		if err := f.Close(); err != nil {
+    	    ctx.FatalIfErrorf(err, "failed to close export file")
+    	}
+    
+		fmt.Printf("history of the run exported to/*  */ %s\n", CLI.Export)
+	}	
+
+	fmt.Println("Web UI: http://localhost:8080 (press Enter to stop)")
+	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 }

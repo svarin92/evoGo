@@ -38,6 +38,7 @@ type IGenomizer interface {
 	GetUsedCodons() int
 	GetUsedWraps() int
 	FindSimilarProductions(production []IRuleModel, averageFitness float64) [][]IRuleModel
+	IsTerminal(symbol string) bool
 	NotifyGenerationStart(gen int, population []IIndividual)
 	NotifyGenerationEnd(gen int, population []IIndividual)
 	ProductionSimilarity(p1, p2 []IRuleModel) float64

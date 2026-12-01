@@ -22,3 +22,8 @@ type (
 
 	IRuleModel                 = interfaces.IRuleModel
 )
+
+// Structures imported to ensure architectural consistency.
+type (
+	ImmuneReport               = interfaces.ImmuneReport
+)

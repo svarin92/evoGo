@@ -148,93 +148,6 @@ func (r *Renderer) ExportToDOT(provider IProductionHistoryProvider, filename str
     return nil        
 }
 
-// Display a detailed report of potential or completed corrections to the 
-// genome. If `afterCorrection` is true, displays the status after correction.
-func (r *Renderer) PrintGenomeCorrection(
-	provider IProductionHistoryProvider,
-	fitnessThreshold float64, 
-	afterCorrection bool,
-    averageFitness float64,
-) {
-    const (
-        colorReset  = "\033[0m"
-        colorRed    = "\033[31m"
-        colorGreen  = "\033[32m"
-        colorYellow = "\033[33m"
-    )
-
-    var title string
-
-	if afterCorrection {
-        title = "\n=== Genome Correction Report (AFTER) ==="
-    } else {
-        title = "\n=== Genome Correction Report (BEFORE) ==="
-    }
-
-	fmt.Println(title)
-
-    // 1. Display phenotype and fitness.
-    fmt.Printf("Phenotype: %s (Fitness: %.2f)\n", provider.GetPhenotype(), provider.GetFitness())
-
-    // 2. Display production history.
-    fmt.Println("\n--- Production History ---")
-
-    for i, prod := range provider.GetProductionHistory() {
-        avgFitness := r.grammarProvider.GetAverageFitness(prod)
-        line := fmt.Sprintf("%2d. %s (Average fitness: %.2f)", i, utils.RuleModelSliceToString(prod), avgFitness)
-
-        // Mark the productions to be corrected.
-        if !afterCorrection && avgFitness < fitnessThreshold {
-            line += fmt.Sprintf(" %s**TO CORRECT**%s", colorRed, colorReset)
-        }
-
-        // Mark corrected productions.
-        if afterCorrection && avgFitness >= fitnessThreshold {
-            line += fmt.Sprintf(" %s**CORRECTED**%s", colorGreen, colorReset)
-        }
-
-        fmt.Println(line)
-    }
-
-    // 3. If before correction, display similar productions available.
-    if !afterCorrection {
-        fmt.Println("\n--- Available Similar Productions for Correction ---")
-
-        for i, prod := range provider.GetProductionHistory() {
-            avgFitness := r.grammarProvider.GetAverageFitness(prod)
-        
-			if avgFitness < fitnessThreshold {
-                similarProds := r.grammarProvider.FindSimilarProductions(prod, averageFitness)
-        
-				if len(similarProds) > 0 {
-                    fmt.Printf("  For production %d (%s):\n", i, utils.RuleModelSliceToString(prod))
-        
-					for _, simProd := range similarProds {
-                        fmt.Printf("    - %s (avg fitness: %.2f)\n",
-                            utils.RuleModelSliceToString(simProd),
-                            r.grammarProvider.GetAverageFitness(simProd))
-                    }
-        
-				} else {
-                    fmt.Printf("  For production %d (%s): %s**NO SIMILAR PRODUCTION**%s\n",
-                        i, utils.RuleModelSliceToString(prod), colorYellow, colorReset)
-                }
-        
-			}
-        
-		}
-    
-	}
-
-    // 4. Summary of corrections (if after correction).
-    if afterCorrection {
-        fmt.Println("\n--- Correction Summary ---")
-        oldFitness := 0.0 // Replace with the value before correction if available
-        fmt.Printf("Fitness change: %.2f → %.2f\n", oldFitness, provider.GetFitness())
-    }
-	
-}
-
 func (r *Renderer) PrintGrammaticalDerivation(provider IProductionHistoryProvider) {
     
     const (
@@ -299,6 +212,27 @@ func (r *Renderer) PrintGrammaticalDerivation(provider IProductionHistoryProvide
     }
 
     fmt.Println("----------------------------------")
+}
+
+// PrintImmuneReport logs the aggregated immune report for the generation.
+func (r *Renderer) PrintImmuneReport(report ImmuneReport) {
+
+    if report.Template+report.Genome+report.Enzymes == 0 {
+        fmt.Printf("Generation %d · immune system at rest · stable population\n",
+            report.Generation)
+        return
+    }
+    
+    fmt.Printf("Generation %d · immune system active · %d genomes processed: "+
+        "%d non-coding RNAs, %d lymphocytes, %d repair enzymes, %d exhausted\n",
+        report.Generation, report.Treated,
+        report.Template, report.Genome, report.Enzymes, report.Exhausted)
+    
+    for _, f := range report.Notable { 
+        fmt.Printf("  %s : %.2f → %.2f (%+.2f) · %s\n",
+        f.Phenotype, f.Before, f.After, f.After-f.Before, f.Mechanism)
+    }
+
 }
 
 // Retrieve the original rule from g.symbols using the first symbol of each 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"math/rand"
+	"sort"
 
 	"github.com/svarin92/evoGo/evaluator"
 	"github.com/svarin92/evoGo/model"
@@ -100,7 +101,18 @@ func SearchLoop(
     }	
 
 	// Create a Renderer for the rendering functions.
-    renderer := renderer.NewRenderer(population.genomizer)	
+    // renderer := renderer.NewRenderer(population.genomizer)
+
+	// Renderer: the one injected via WithRendererFor; defaults to console.
+    rendererFor := cfg.rendererFor
+
+	if rendererFor == nil {
+		rendererFor = func(grammarProvider IGrammarProvider) IRenderer {
+			return renderer.NewRenderer(grammarProvider)
+		}
+	}
+
+	r := rendererFor(population.genomizer)
 
 	// Define the size of the elite and the tournament.
     eliteSize := max(int(float64(populationSize) * 0.1), 1)
@@ -122,16 +134,28 @@ func SearchLoop(
 	population.individuals = SortDescending(population.individuals)
 
 	// Print statistics at the fisrt generation.
-	renderer.PrintStats(population, 1, GENERATION_SIZE)
+	r.PrintStats(population, 1, GENERATION_SIZE)
 
 	// Iterate through generations using the step function to evolve 
 	// populations, keeping track of the best individual found so far 
 	// and printing statistics at each generation.
 	var generation int = 2
 
+	stepCfg := StepConfig{
+		Elite:       eliteSize,
+		Tournament:  tournamentSize,
+		Renderer:    r,  // the renderer traverses down to the immune corrections
+		Template:    templateFunc,
+		Replacement: replacementFunc,
+		Selection:   selectionFunc,
+		Fitness:     fitnessFunction,
+	}
+
 	for ; generation <= maxGenerations+1; generation++ {
 		var err error
 		var currentBestEver IIndividual
+
+		stepCfg.Generation = generation  // seul champ variable de la boucle		
 
 		// Hybridization hook (nil-safe, no-op without cellular module).
 		population.genomizer.NotifyGenerationStart(generation, population.individuals)
@@ -139,20 +163,15 @@ func SearchLoop(
 		population, currentBestEver, err = Step(
 			population, 
 			grammar, 
-			templateFunc, 
-			replacementFunc, 
-			selectionFunc, 
-			fitnessFunction, 
-			eliteSize, 
-			tournamentSize, 
 			bestEver,
+			stepCfg,
 		)
 
 		if err != nil {
 			return nil, fmt.Errorf("failed at generation %d: %w", generation, err)
 		}
 
-		// Update bestEver and bestGeneration if a new best individual is 
+		// Update bestEver and bestGeneration if a 	new best individual is 
 		// found.
         if currentBestEver.GetFitness() > bestEver.GetFitness() {
             bestEver = currentBestEver
@@ -163,17 +182,17 @@ func SearchLoop(
 		// evoCell side) the generation results, including bestEver.
 		population.genomizer.NotifyGenerationEnd(generation, population.individuals)
 
-		renderer.PrintStats(population, generation, GENERATION_SIZE)
+		r.PrintStats(population, generation, GENERATION_SIZE)
 	}
 
     // Display the best individual details.
-    renderer.DisplayIndividualDetails(bestEver, bestGeneration)
+    r.DisplayIndividualDetails(bestEver, bestGeneration)
 
     // Display the grammatical derivation.
-    renderer.PrintGrammaticalDerivation(bestEver)
+    r.PrintGrammaticalDerivation(bestEver)
 
     // Export the derivation to DOT format.
-    if err := renderer.ExportToDOT(bestEver, "best_ever.dot"); err != nil {
+    if err := r.ExportToDOT(bestEver, "best_ever.dot"); err != nil {
 
 		// -- Error --
         log.Printf("Failed to export to DOT: %v", err)
@@ -206,15 +225,8 @@ func SearchLoop(
 func Step(
 	population *Population,
 	grammar IGrammar,
-	templateFunction TemplateFunc,
-	replacementFunc ReplacementFunc,
-	  // func([]IIndividual, []IIndividual, int) []IIndividual,
-	selectionFunc SelectionFunc,
-	  // func([]IIndividual, int) []IIndividual,
-	fitnessFunction FitnessFunc,
-    eliteSize int,
-    tournamentSize int,	
 	bestEver IIndividual,
+	cfg StepConfig,
 ) (*Population, IIndividual, error) {
 
 	// 1. Selection of parents.
@@ -229,7 +241,7 @@ func Step(
 	// For each parent, we organize a tournament between 3 random individuals,
 	// and we keep the best one. This creates moderate selection pressure,
 	// favoring the best individuals without completely eliminating diversity.
-	iParents := selectionFunc(population.individuals, tournamentSize)  // tournamentSize = 3
+	iParents := cfg.Selection(population.individuals, cfg.Tournament)  // tournamentSize = 3
 
 	// Verification of the uniqueness of individuals in parents.
     if AreAllIndividualsIdentical(iParents) {
@@ -308,7 +320,7 @@ func Step(
 		immuneSys:   population.immuneSys,
 	}
 
-	if err := EvaluateFitness(evalPop, fitnessFunction); err != nil {
+	if err := EvaluateFitness(evalPop, cfg.Fitness); err != nil {
 		return nil, nil, fmt.Errorf("failed to evaluate fitness: %w", err)
 	}
 
@@ -327,18 +339,35 @@ func Step(
 
 	averageFitness := utils.Average(fitnessVals)
 
+	// Accumulator initialization (structures in interfaces/renderer.go).
+	report := ImmuneReport{Generation: cfg.Generation}
+	var treatedSum float64
+	var treatedCount float64
+
     for i, ind := range newIndividuals {
 
 		if ind.GetFitness() < 1.0 {
    
             concreteInd, isIndividual := ind.(*Individual)
 
-			// Apply the corrections in order.
-            if isIndividual && !concreteInd.GetExhausted() && concreteInd.GetFitness() > 0.0 {  // All "sick" individuals are treated
+			// ← immune report: capture taken BEFORE any treatment of the 
+			// individual. 'beforeFitness' will be used for calculating the 
+			// deltas for 'Notable' entries.
+			beforeFitness := 0.0
 
+            if isIndividual && !concreteInd.GetExhausted() && concreteInd.GetFitness() > 0.0 {
+				report.Treated++
+				beforeFitness = concreteInd.GetFitness()
+				treatedSum += beforeFitness
+				treatedCount++
+			}
+
+			// Apply the corrections in order.
+			if isIndividual && !concreteInd.GetExhausted() && concreteInd.GetFitness() > 0.0 {  // All "sick" individuals are treated
+			
 				// (Non-coding RNAs): Rapid and adaptive response (such as 
 				// ncRNAs that regulate gene expression in real time).
-                if ok, err := population.CorrectByTemplate(concreteInd, templateFunction, fitnessFunction); err != nil {
+                if ok, err := population.CorrectByTemplate(concreteInd, cfg.Template, cfg.Fitness); err != nil {
                     
 					// -- Error --
 					log.Printf("Template fix failure:: %v", err)
@@ -356,6 +385,13 @@ func Step(
 
                 } else if ok {
                     newIndividuals[i] = concreteInd
+					report.Template++  // CorrectByTemplate (ARN non-codants)
+					report.Notable = append(report.Notable, IndividualFix{
+						Phenotype: fmt.Sprintf("%v", concreteInd.GetPhenotype()),
+						Before:    beforeFitness,
+						After:     concreteInd.GetFitness(),
+						Mechanism: "ncrna",
+					})
                 
 					if concreteInd.GetFitness() >= 1.0 { continue }  // Move to the next individual if the target is reached
                 
@@ -371,15 +407,23 @@ func Step(
 
 				// (lymphocytes B/T): A global and systemic response (such as 
 				// lymphocytes eliminating entire cells if they are defective).
-                if ok, err := population.CorrectByGenome(concreteInd, newIndividuals, 0.7, averageFitness, fitnessFunction); err != nil {
+                if ok, err := population.CorrectByGenome(concreteInd, newIndividuals, 0.7, averageFitness, cfg.Fitness); err != nil {
             
 					// -- Error --
 					log.Printf("Step - After CorrectByGenome: Genome error: %v", err)
 
                 } else if ok {
                     newIndividuals[i] = concreteInd
-                
+					report.Genome++  // CorrectByGenome (lymphocytes B/T)
+					report.Notable = append(report.Notable, IndividualFix{
+						Phenotype: fmt.Sprintf("%v", concreteInd.GetPhenotype()),
+						Before:    beforeFitness,
+						After:     concreteInd.GetFitness(),
+						Mechanism: "lymphocyte",
+					})
+
 					if concreteInd.GetFitness() >= 1.0 { continue }  // Move to the next individual if the target is reached
+				
 				}
 
 			// -- Debug --
@@ -392,7 +436,7 @@ func Step(
 
 				// (repair enzymes): Localized and targeted response to 
 				// structural motifs (such as site-specific DNA repair).
-				if ok, err := population.CorrectByGrammaticalPaths(concreteInd, 0.8, fitnessFunction); err != nil {
+				if ok, err := population.CorrectByGrammaticalPaths(concreteInd, 0.8, cfg.Fitness); err != nil {
 
 					// -- Error --
                     log.Printf("Step - After CorrectByGrammaticalPaths: Grammatical error: %v", err)
@@ -400,6 +444,13 @@ func Step(
 					concreteInd.SetExhausted(true)
 				} else if ok {
                     newIndividuals[i] = concreteInd
+					report.Enzymes++  // CorrectByGrammaticalPaths (repair enzymes)
+					report.Notable = append(report.Notable, IndividualFix{
+						Phenotype: fmt.Sprintf("%v", concreteInd.GetPhenotype()),
+						Before:    beforeFitness,
+						After:     concreteInd.GetFitness(),
+						Mechanism: "enzyme",
+					})
                 }
 
 			// -- Debug --
@@ -407,17 +458,61 @@ func Step(
         	// log.Printf("RepairIndividual: individual.dynamicRuleStack after CorrectByGenome: %v", concreteInd.GetDynamicRuleStack())
 
 			}			
+
+			if isIndividual && concreteInd.GetExhausted() {
+				report.Exhausted++
+			}
 						
 		}
     
 	}
+
+	// ← immune report: before/after averages. BeforeAvg: average fitness 
+	// of individuals treated at the start; AfterAvg: average fitness of 
+	// the population after the cascade (NaN-safe if no one was treated).
+	report.BeforeAvg = 0
+	
+	if treatedCount > 0 {
+		report.BeforeAvg = treatedSum / treatedCount
+	}
+	
+	afterVals := make([]float64, 0, len(newIndividuals))
+	
+	for _, ind := range newIndividuals {
+	
+		if ind.GetPhenotype() != nil {
+			afterVals = append(afterVals, ind.GetFitness())
+		}
+	
+	}
+	
+	report.AfterAvg = utils.Average(afterVals)
+
+	// ← immune report: sort "Notable" items by descending delta, truncate
+	// to 3 (a "dramatic" threshold established at delta >= +0.2).
+	sort.Slice(report.Notable, func(a, b int) bool {
+		da := report.Notable[a].After - report.Notable[a].Before
+		db := report.Notable[b].After - report.Notable[b].Before
+		return da > db
+	})
+	
+	kept := report.Notable
+	
+	if len(kept) > 3 {
+		kept = kept[:3]
+	}
+	
+	report.Notable = kept
+
+	// Only one publication per generation.
+	cfg.Renderer.PrintImmuneReport(report)
 
 	// 7. Updating meta-knowledge (before correction).
 	population.UpdateSuccessfulProductions(newIndividuals)
     population.UpdatePatternLibrary(newIndividuals)
 
 	// 8. Replace the sorted individuals with the new populations.
-	population.individuals = replacementFunc(newIndividuals, population.individuals, eliteSize)  // eliteSize = 1
+	population.individuals = cfg.Replacement(newIndividuals, population.individuals, cfg.Elite)  // eliteSize = 1
 
 	// 9. Update best ever sample if needed.
 	currentBest := FindBestIndividual(population.individuals)

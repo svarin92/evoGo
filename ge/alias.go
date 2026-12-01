@@ -7,6 +7,7 @@ import (
 	"github.com/svarin92/evoGo/config"
 	"github.com/svarin92/evoGo/interfaces"
 	"github.com/svarin92/evoGo/model"
+	"github.com/svarin92/evoGo/renderer"
 )
 
 // Aliases for functional types.
@@ -19,13 +20,21 @@ type (
 
 // Interfaces imported to ensure architectural consistency.
 type (
+	IGrammar           = interfaces.IGrammar
+	IGrammarProvider   = renderer.IGrammarProvider
 	IIndividual        = interfaces.IIndividual
 	IHybridizationHook = interfaces.IHybridizationHook
 	IRuleModel         = interfaces.IRuleModel
 
 	IGenomizer         = interfaces.IGenomizer
-	IGrammar           = interfaces.IGrammar
 	IImmune            = interfaces.IImmune
+	IRenderer          = renderer.IRenderer
+)
+
+// Structures imported to ensure architectural consistency.
+type (
+	ImmuneReport       = interfaces.ImmuneReport
+	IndividualFix      = interfaces.IndividualFix
 )
 
 // Alias ​​for concrete types.
