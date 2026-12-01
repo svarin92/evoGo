@@ -34,6 +34,7 @@ type (
 
 	IHybridizationHook      = interfaces.IHybridizationHook
 	IIndividual             = interfaces.IIndividual
+	IMorphologicalPatterns  = interfaces.IMorphologicalPatterns
 	IRuleModel              = interfaces.IRuleModel
 )
 
@@ -49,7 +50,8 @@ type (
 	TermModel               = model.TermModel
 	Individual              = model.Individual   
 	DerivationType          = model.DerivationType
-	SymbolType              = model.SymbolType   
+	SymbolType              = model.SymbolType
+	MorphologicalPattern    = interfaces.MorphologicalPattern
 )
 
 // Constants for symbol types.

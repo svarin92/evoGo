@@ -22,6 +22,7 @@ type IGrammarProvider interface {
     GetSymbols() map[string]IRuleModel
     GetAverageFitness(production []IRuleModel) float64
     GetSuccessfulProductions() []ISuccessfulProduction
+    IsTerminal(symbol string) bool
     ProductionSimilarity(p1, p2 []IRuleModel) float64
 }
 

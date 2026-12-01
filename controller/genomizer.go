@@ -48,11 +48,12 @@ type SuccessfulGenome struct {
 // hybridization hook. It is equivalent to cellular machinery: nucleus 
 // or ribosomes
 type Genomizer struct {
-	symbols           map[string]IRuleModel
     grammar           IGrammar
 	phenotype         string
     mu                sync.Mutex
 	startRule         string
+    symbols           map[string]IRuleModel  // la table de règles EXISTANTE
+    terminalsCache    map[string][]string    // Memoization of TerminalsOf
 	usedCodons        int
 	usedWraps         int
 
@@ -6951,6 +6952,97 @@ func (g *Genomizer) SpliceGenomeFromHistory(individual *Individual) error {
     return nil
 }
 
+// TerminalsOf returns the terminals that a non-terminal can produce — the 
+// basis for zone filtering (ZoneSpec.Terminals, via terminalsOf).
+//
+// IMPLEMENTATION CHOICE (spec v1.3.0):
+//
+//  1. BFS traversal using an explicit queue (no recursion): a
+//     deeply recursive grammar cannot cause a stack overflow.
+//     The traversal order does NOT affect the result (the
+//     terminals are collected in a SET, not a list).
+//  2. Garde de cycle par ensemble « déjà visité » des
+//     non-terminaux : string_tail → string_tail s'arrête net
+//     (déjà-vu = stop, la récursion ne peut pas réentrer).
+//  3. Critère de tri : un symbole est TERMINAL s'il
+//     n'est pas une clé de la table de symboles
+//     (map[string]IRuleModel). La table indexe les règles, donc
+//     les non-terminaux ; tout ce qu'elle ne reconnaît pas est une
+//     feuille.
+//  4. Cas limites :
+//     - non-terminal INCONNU (pas une clé) → ensemble VIDE, pas
+//       d'erreur : esprit nil-safe des contrats d'evoGo. Une
+//       ZoneSpec ancrée sur un inconnu filtre tout — silence
+//       honnête plutôt que panic. Discover ne produit de toute
+//       façon que des ancres réelles du BNF.
+//     - production VIDE (epsilon) → aucun symbole, rien à
+//       trier : l'epsilon n'est PAS un terminal, il n'apparaît
+//       jamais dans le résultat (la dérivation epsilon reste
+//       une affaire du Genomizer, hors du filtrage de zone).
+//  5. DÉTERMINABILITÉ : le résultat est TRIÉ (sort.Strings) —
+//     deux appels successifs, ou deux individus greffés au même
+//     moment, voient le MÊME ordre. Les glosses et le rendu DOT
+//     exigent cette stabilité.
+//  6. MÉMOÏSATION : la grammaire est immuable après chargement —
+//     le résultat par non-terminal est caché (terminalsCache).
+//     Les zones sont réinterrogées à CHAQUE génération (filtrage
+//     de membrane), le cache rend ce coût constant.
+//  7. Garde de cohérence à l'init : chaque terminal résolu DOIT
+//     exister dans l'ensemble global du Serializer
+//     (GetTerminals()) — un terminal hors grammaire est un bug
+//     de construction, à détecter au banc d'essais.
+func (g *Genomizer) TerminalsOf(nonTerminal string) []string {
+
+    if cached, ok := g.terminalsCache[nonTerminal]; ok {
+		return cached
+	}
+	
+    table := g.symbols  // map[string]IRuleModel — the keys are the non-terminals
+	visited := map[string]bool{nonTerminal: true}
+	queue := []string{nonTerminal}
+	found := map[string]bool{}
+	
+    for len(queue) > 0 {
+		nt := queue[0]
+		queue = queue[1:]
+		rule, ok := table[nt]
+	
+        if !ok {
+			continue  // leaf node reached, or unknown: nothing to traverse
+		}
+	
+        for _, production := range rule.GetSymbols() {  // rhs [][]IRuleModel
+	
+            for _, sym := range production {
+				name := sym.GetText()
+	
+                if _, isNT := table[name]; !isNT {
+					found[name] = true  // not a key of the table → TERMINAL
+					continue
+				}
+	
+                if !visited[name] {  // cycle guard
+					visited[name] = true
+					queue = append(queue, name)
+				}
+	
+            }
+	
+        }
+	
+    }
+	
+    out := make([]string, 0, len(found))
+	
+    for t := range found {
+		out = append(out, t)
+	}
+	
+    sort.Strings(out)  // déterminabilité des glesses et du rendu
+	g.terminalsCache[nonTerminal] = out
+	return out
+}
+
 func (g *Genomizer) UpdatePatternLibrary(individuals []IIndividual) {
 
     concreteIndividuals := make([]*Individual, len(individuals))
@@ -7202,4 +7294,46 @@ func (g *Genomizer) ValidatePhenotypeFromProductionSequence(
     }
 
     return nil
+}
+
+// WeakestNT is a METHOD of the Genomizer: it reads an individual's 
+// ProductionHistory — data that only the Genomizer possesses.
+
+// WeakestNT returns the weakest non-terminal in an individual's
+// derivation: the one whose productions have the lowest average
+// fitness within the ProductionHistory. This serves as the "symptom"
+// that the cellular graft will address (the hook uses it for weakOn).
+//
+// Ex: for a poorly derived "golden," the history might show that the
+// productions of <string_tail> are dragging the fitness down → 
+// WeakestNT = "string_tail"; the graft will target individuals that are
+// weak specifically in their <string_tail>.
+func (g *Genomizer) WeakestNT(ind IIndividual) (string, bool) {
+    history := ind.GetProductionHistory()
+
+    if len(history) == 0 {
+        return "", false
+    }
+
+    worst, worstFitness := "", 2.0  // fitness ∈ [0,1]
+
+    for _, production := range history {
+
+        for _, rule := range production {
+
+            // Average fitness of the productions of this symbol, already
+            // learned by the pattern library (meta-knowledge).
+            if avg := g.GetAverageFitness(production); avg < worstFitness {
+                worst, worstFitness = rule.GetText(), avg
+            }
+
+        }
+
+    }
+
+    if worst == "" {
+        return "", false
+    }
+
+    return worst, true
 }
