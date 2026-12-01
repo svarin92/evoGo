@@ -1,0 +1,39 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['webui/web/**', '.github/workflows/pages.yml']
+  workflow_dispatch: {} # déclenchement manuel depuis l'onglet Actions
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Assemblage du site : un seul dossier source, webui/web/, contenant
+      # l'UI et les données de démo (webui/web/data/run.json).
+      - name: Assemble site
+        run: |
+          mkdir -p _site
+          cp -r webui/web/index.html webui/web/app.js webui/web/data _site/
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

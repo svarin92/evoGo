@@ -10,7 +10,7 @@ import (
 	"net/http"
 )
 
-//go:embed all:web
+//go:embed web/index.html web/app.js
 var webFS embed.FS
 
 // startServer launches the server in a goroutine. Stdlib only.
