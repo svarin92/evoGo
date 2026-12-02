@@ -29,7 +29,7 @@ jobs:
       - name: Assemble site
         run: |
           mkdir -p _site
-          cp -r webui/web/index.html webui/web/app.js webui/web/data _site/
+          cp -r webui/web/index.html webui/web/app.js webui/web/data webui/web/assets _site/
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

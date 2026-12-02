@@ -1,5 +1,8 @@
 # evoGo : An Evolutionary Symbolic Engine Based on Grammatical Evolution (GE)
 
+**Live demo**: [svarin92.github.io/evoGo](https://svarin92.github.io/evoGo) — replay of an archived run: fitness curves, immune system reports (ncRNAs, lymphocytes, repair enzymes) and generational browsing, rendered with daisyUI.
+
+![evoGo web UI at generation 6: fitness curves with immune markers, population distribution, immune report](webui/web/assets/evogo-run-gen6.svg)
 ---
 
 ## **Description**
@@ -86,6 +89,7 @@ Codon 1 decoded to production by codon index 2: [consonant 1] for symbol "letter
 Final productions: [[string 1] [letter 1 string_tail 1] [consonant 1]]
 ```
 
+The web UI renders these three mechanisms live: each generation's immune report (corrections per mechanism, before/after fitness deltas) and activity markers on the fitness curve can be browsed at [svarin92.github.io/evoGo](https://svarin92.github.io/evoGo) (replay of an archived run).
 ---
 
 ## **Project Structure**
