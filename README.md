@@ -90,6 +90,7 @@ Final productions: [[string 1] [letter 1 string_tail 1] [consonant 1]]
 ```
 
 The web UI renders these three mechanisms live: each generation's immune report (corrections per mechanism, before/after fitness deltas) and activity markers on the fitness curve can be browsed at [svarin92.github.io/evoGo](https://svarin92.github.io/evoGo) (replay of an archived run).
+
 ---
 
 ## **Project Structure**
