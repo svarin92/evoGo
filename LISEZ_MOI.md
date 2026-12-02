@@ -90,6 +90,7 @@ Final productions: [[string 1] [letter 1 string_tail 1] [consonant 1]]
 ```
 
 L'interface web restitue ces trois mécanismes en différé : le rapport immunitaire de chaque génération (corrections par mécanisme, deltas de fitness avant/après) et les marqueurs d'activité sur la courbe de fitness peuvent être parcourus sur [svarin92.github.io/evoGo](https://svarin92.github.io/evoGo) (relecture d'une exécution archivée).
+
 ---
 
 ## **Structure du Projet**
