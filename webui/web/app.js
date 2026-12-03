@@ -161,8 +161,11 @@ function onImmune(p) {
 function renderImmune(p) {
   const div = $("immune");
   const total = p.template + p.genome + p.enzymes;
+  // actif = le système travaille (vert, sans connotation d'alarme) ;
+  // au repos = population stable, bonne nouvelle (neutre, PAS rouge :
+  // le rouge reste réservé aux états dégradés, ex. épuisés > 0).
   const head = total > 0
-    ? '<span class="badge badge-error">actif</span>'
+    ? '<span class="badge badge-success">actif</span>'
     : '<span class="badge badge-ghost">au repos · population stable</span>';
   const mechanisms = total > 0
     ? `<span class="text-xs opacity-80">
