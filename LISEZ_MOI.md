@@ -1,6 +1,6 @@
 # evoGo : Moteur Symbolique Évolutionnaire Basé sur l'Évolution Grammaticale (GE)
 
-**Démo en différé**: [svarin92.github.io/evoGo](https://svarin92.github.io/evoGo) — relecture d'une exécution archivée : courbes de fitness, rapports du système immunitaire (ARNnc, lymphocytes, enzymes de réparation) et navigation générationnelle, avec un rendu réalisé sous daisyUI.
+**Démo en différé**: [svarin92.github.io/evoGo](https://svarin92.github.io/evoGo) — relecture d'une exécution archivée : courbes du fitness, rapports du système immunitaire (ARNnc, lymphocytes, enzymes de réparation) et navigation générationnelle, avec un rendu réalisé sous daisyUI.
 
 ![Interface web d'evoGo à la génération 6 : courbes de fitness avec marqueurs immunitaires, distribution de la population, rapport immunitaire](webui/web/assets/evogo-run-gen6.svg)
 ---
@@ -89,7 +89,7 @@ Codon 1 decoded to production by codon index 2: [consonant 1] for symbol "letter
 Final productions: [[string 1] [letter 1 string_tail 1] [consonant 1]]
 ```
 
-L'interface web restitue ces trois mécanismes en différé : le rapport immunitaire de chaque génération (corrections par mécanisme, deltas de fitness avant/après) et les marqueurs d'activité sur la courbe de fitness peuvent être parcourus sur [svarin92.github.io/evoGo](https://svarin92.github.io/evoGo) (relecture d'une exécution archivée).
+L'interface web restitue ces trois mécanismes en différé : le rapport immunitaire de chaque génération (corrections par mécanisme, deltas de fitness avant/après) et les marqueurs d'activité de la courbe du fitness peuvent être parcourus sur [svarin92.github.io/evoGo](https://svarin92.github.io/evoGo) (relecture d'une exécution archivée).
 
 ---
 
