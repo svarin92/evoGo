@@ -246,7 +246,7 @@ func (ind *Individual) GetProductionHistory() [][]IRuleModel {
 	return utils.DeepCopyProductionHistory(ind.productionHistory)
 }
 
-// Getter pour template.
+// Getter for template.
 func (ind *Individual) GetTemplate() any {
     return ind.template
 }
@@ -345,7 +345,7 @@ func (ind *Individual) IsStateValid() bool {
         
                 }
         
-                // Sinon, c'est une règle statique : on ne vérifie pas
+                // Otherwise it is a static rule: not verified
             }
         
         }

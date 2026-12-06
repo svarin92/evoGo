@@ -24,7 +24,7 @@ func RemoveDuplicates(productions [][]IRuleModel) [][]IRuleModel {
     
 		for _, rule := range production {
             
-			// Inclure le symbole et son type dans la signature.
+			// Include the symbol and its type in the signature.
 			fmt.Fprintf(&signature, "%s_%d_", rule.GetText(), rule.GetSymbolType())
         }
 

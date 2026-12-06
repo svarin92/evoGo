@@ -10,7 +10,7 @@ const (
 	GENERATIONS             int     = 10
 	GENERATION_SIZE         int     = 20
 
-	// Default_Base_Max_Depth est le budget de base commun à toutes les réductions
+	// Default_Base_Max_Depth is the base budget shared by all reductions
 	DEFAULT_BASE_MAX_DEPTH  int     = 20
 
 

@@ -60,7 +60,7 @@ type ImmunePayload struct {
 	Exhausted  int          `json:"exhausted"`
 	BeforeAvg  float64      `json:"beforeAvg"`
 	AfterAvg   float64      `json:"afterAvg"`
-	Notable    []NotableFix `json:"notable"`   // the most dramatic corrections
+	Notable    []NotableFix `json:"notable"`   // the most spectacular corrections
 }
 
 // NotableFix: a significant individual fix (before/after delta).
@@ -206,7 +206,7 @@ func (w *WebRenderer) ExportToDOT(provider IProductionHistoryProvider, filename 
 			parts = append(parts, t)
 		}
 
-		i := prev + 2 // numérotation 1-based des nœuds
+		i := prev + 2  // 1-based node numbering
 		fmt.Fprintf(&b, "  n%d [label=%q];\n", i, fmt.Sprintf("%d. %s", i, strings.Join(parts, " ")))
 
 		if prev > 0 {

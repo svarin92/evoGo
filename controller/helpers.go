@@ -454,7 +454,7 @@ func IsRecursiveRightExpansion(prevProduction, production []IRuleModel, g *Genom
     firstSymbolPrev := prevProduction[0].GetText()  // Ex: "letter 1"
     tailSymbol := prevProduction[1].GetText()       // Ex: "string_tail 1"
 
-    // -- Debug -- Vérification du symbole _tail.
+    // -- Debug -- Verification of the _tail symbol.
     // log.Printf(
     //     "IsRecursiveRightExpansion: firstSymbolPrev=%s, tailSymbol=%s",
     //     firstSymbolPrev,

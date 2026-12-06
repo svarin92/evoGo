@@ -150,7 +150,7 @@ func OnePointCrossover(parent0, parent1 IIndividual, withinUsed bool) (IIndividu
 		maxLen = len(parent1.GetGenome())
 	}
 
-	// Vérifier que maxLen > 0
+	// Verify that maxLen > 0
     if maxLen <= 0 {
 
 		// -- Warning --
