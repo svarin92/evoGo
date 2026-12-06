@@ -46,6 +46,12 @@ type IGenomizer interface {
 	SetHybridizationHook(hook IHybridizationHook)
 	UpdatePatternLibrary(individuals []IIndividual)
 	UpdateSuccessfulProductions(individuals []IIndividual)
+
+	// v1.3.0: the Genomizer's derivation-reading monopoly, surfaced
+	// for hybridization (TerminalsOf + WeakestNT) and the lazily
+	// built morphological discovery engine wired to this Genomizer.
+	IDerivationResolver
+	MorphologicalPatterns() IMorphologicalPatterns
 }
 
 type GenomizerFactory func() IGenomizer

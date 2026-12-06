@@ -113,8 +113,23 @@ func (pop *Population) GetIndividuals() []IIndividual {
 // SetHybridizationHook attaches an external module to the Genomizer of THIS
 // population (created by NewPopulation). A nil-safe pass-through: if not
 // called, there is no change in behavior.
-func (p *Population) SetHybridizationHook(hook IHybridizationHook) {
-    p.genomizer.SetHybridizationHook(hook)
+//
+// v1.3.0 wiring: THIS is the point where SearchLoop — which owns the
+// population and its Genomizer — injects the Genomizer's derivation-reading
+// competences into the hook, via the optional IHybridizationBinder contract.
+// One injection, one object: resolver (TerminalsOf + WeakestNT) and the
+// morphological discovery engine (MorphologicalPatterns()) both surface
+// from the same Genomizer. evoGo never imports the external module: it only
+// type-asserts the contract; a hook that does not implement it is simply
+// not wired (its own responsibility — no silent fallback anywhere).
+func (pop *Population) SetHybridizationHook(hook IHybridizationHook) {
+	pop.genomizer.SetHybridizationHook(hook)
+
+	if binder, ok := hook.(IHybridizationBinder); ok {
+		if resolver, ok := pop.genomizer.(IDerivationResolver); ok {
+			binder.BindDerivationContext(resolver, pop.genomizer.MorphologicalPatterns())
+		}
+	}
 }
 
 // Size returns the number of individuals in the population.

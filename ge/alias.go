@@ -29,6 +29,11 @@ type (
 	IGenomizer         = interfaces.IGenomizer
 	IImmune            = interfaces.IImmune
 	IRenderer          = renderer.IRenderer
+
+	// v1.3.0: derivation reading surfaced to hybridized modules.
+	IDerivationResolver  = interfaces.IDerivationResolver
+	IHybridizationBinder = interfaces.IHybridizationBinder
+	IMorphologicalPatterns = interfaces.IMorphologicalPatterns
 )
 
 // Structures imported to ensure architectural consistency.

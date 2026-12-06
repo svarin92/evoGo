@@ -52,8 +52,9 @@ type Genomizer struct {
 	phenotype         string
     mu                sync.Mutex
 	startRule         string
-    symbols           map[string]IRuleModel  // la table de règles EXISTANTE
-    terminalsCache    map[string][]string    // Memoization of TerminalsOf
+    symbols           map[string]IRuleModel  // the EXISTING rule table
+    terminalsCache    map[string][]string    // Memoization of TerminalsOf (MUST be initialized in Create)
+    morphoPatterns    IMorphologicalPatterns // v1.3.0: lazily built by MorphologicalPatterns()
 	usedCodons        int
 	usedWraps         int
 
@@ -126,6 +127,7 @@ func (g *Genomizer) Create(grammar IGrammar) *Genomizer {
     }
 
     g.symbols = CloneSymbols(grammar.GetSymbols())
+    g.terminalsCache = make(map[string][]string)  // v1.3.0: memoization of TerminalsOf
     g.grammar = grammar
 	g.phenotype = ""
 	g.startRule = grammar.GetStartRule()
@@ -385,7 +387,7 @@ func (g *Genomizer) ApplyDirectRecursiveMatches(
             reduced = true
 
             // -- Debug --
-            // log.Printf("ApplyDirectRecursiveMatches: Direct recursive reduction applied: %v → %s (règle: %v), new séquence: %v",
+            // log.Printf("ApplyDirectRecursiveMatches: Direct recursive reduction applied: %v → %s (rule: %v), new sequence: %v",
             //     []*RuleModel{oldSymbol}, ntSymbol, recursiveRule, *currentSymbols)
             // log.Printf("ApplyDirectRecursiveMatches: cache contents: %s", FormatCacheContent(cache))
 
@@ -412,7 +414,7 @@ func (g *Genomizer) ApplyIndirectMatches(
     reduced := false
 
     // -- Debug --
-    // log.Printf("ApplyIndirectMatches: Début avec currentSymbols = %v", *currentSymbols)
+    // log.Printf("ApplyIndirectMatches: starting with currentSymbols = %v", *currentSymbols)
 
     for startIndex := 0; startIndex < len(*currentSymbols); startIndex++ {
         symbol := (*currentSymbols)[startIndex].GetText()
@@ -501,7 +503,7 @@ func (g *Genomizer) ApplyIndirectMatches(
 
     // -- Debug --
     // if !reduced {
-    //     log.Printf("ApplyIndirectMatches: Aucune réduction indirecte appliquée.")
+    //     log.Printf("ApplyIndirectMatches: No indirect reduction applied.")
     // }
     
     return reduced
@@ -670,8 +672,8 @@ func (g *Genomizer) ApplySequenceReduction(
                     // Retrieve existing reduction strings for the symbol.
                     chains := g.GetReductionChain(sym.GetText(), cache)
 
-                    // Build the new reduction chain: [chaîne existante] + 
-                    // [nouveau symbole non-terminal (ntSymbol)]
+                    // Build the new reduction chain: [existing chain] + 
+                    // [new non-terminal symbol (ntSymbol)]
                     newChain := append(chains[0], model.NewRuleModel(ntSymbol, model.NonTerminal, nil))
 
                     // Update the cache with the new string.
@@ -3389,8 +3391,8 @@ func (g *Genomizer) GetCodonFitness(
     averageFitness float64,
 ) float64 {
     
-    // Retourne une fitness basée sur la fréquence du codon dans la population
-    // Exemple : plus un codon est fréquent dans les individus performants, plus sa fitness est élevée
+    // Returns a fitness based on the codon frequency within the population
+    // Example: the more frequent a codon among high-performing individuals, the higher its fitness
     count := 0
 
     for _, ind := range population {
@@ -3405,7 +3407,7 @@ func (g *Genomizer) GetCodonFitness(
 
     }
 
-    // Normalise par la taille totale des génomes.
+    // Normalized by the genomes' total size.
     totalCodons := len(population) * len(population[0].GetGenome())
     return float64(count) / float64(totalCodons)
 }
@@ -3912,7 +3914,7 @@ func (g *Genomizer) FindNonTerminalForSequence(sequence []string) (IRuleModel, e
                 candidates = append(candidates, model.NewRuleModel(ntSymbol, NonTerminal, nil))
 
                 // -- Debug --
-                // log.Printf("[FindNonTerminalForSequence]     Affiche la liste des candidats %v", candidates)
+                // log.Printf("[FindNonTerminalForSequence]     Displays the candidate list %v", candidates)
             }
 
         }
@@ -3975,14 +3977,14 @@ func (g *Genomizer) FindNonTerminalsForTerminals(terminals []string) ([]IRuleMod
     symbols := g.GetSymbols()
 
     // -- Debug --
-    log.Printf("FindNonTerminalsForTerminals: Recherche des non-terminaux pour les terminaux %v", terminals)
+    log.Printf("FindNonTerminalsForTerminals: searching for the non-terminals of terminals %v", terminals)
     
     for _, terminal := range terminals {
            
         if terminal == "ε" {
 
             // -- Debug --
-            log.Printf("Terminal spécial 'ε' détecté → ajout de 'empty'")
+            log.Printf("Special terminal 'ε' detected → adding 'empty'")
             
             // Return the non-terminal 'empty' directly for ε.
             nonTerminals = append(nonTerminals, model.NewRuleModel("empty", NonTerminal, nil))
@@ -3990,13 +3992,13 @@ func (g *Genomizer) FindNonTerminalsForTerminals(terminals []string) ([]IRuleMod
         }
 
         // -- Debug --
-        log.Printf("Parcourir les règles pour le terminal '%s'", terminal)
+        log.Printf("Browsing the rules for terminal '%s'", terminal)
 
         // Browse through all the rules to find those that contain the terminal.
         for ntSymbol, rule := range symbols {
 
             // -- Debug --
-            log.Printf("  Règle '%s' → %v", ntSymbol, rule.GetSymbols())
+            log.Printf("  Rule '%s' → %v", ntSymbol, rule.GetSymbols())
 
             // Check if the terminal appears in an output of this rule.
             for _, prod := range rule.Clone().GetSymbols() {
@@ -4013,9 +4015,9 @@ func (g *Genomizer) FindNonTerminalsForTerminals(terminals []string) ([]IRuleMod
                     if symbol.GetText() == terminal {
 
                         // -- Debug --
-                        log.Printf("    Match trouvé pour '%s' dans la production", terminal)
+                        log.Printf("    Match found for '%s' in the production", terminal)
                 
-                        // Ajouter le non-terminal parent (éviter les doublons)
+                        // Add the parent non-terminal (avoid duplicates)
                         alreadyAdded := false
                 
                         for _, nt := range nonTerminals {
@@ -4030,12 +4032,12 @@ func (g *Genomizer) FindNonTerminalsForTerminals(terminals []string) ([]IRuleMod
                         if !alreadyAdded {
 
                             // -- debug --
-                            log.Printf("    Ajout du non-terminal '%s' pour le terminal '%s'", ntSymbol, terminal)
+                            log.Printf("    Adding non-terminal '%s' for terminal '%s'", ntSymbol, terminal)
 
                             nonTerminals = append(nonTerminals, model.NewRuleModel(ntSymbol, NonTerminal, nil))
                         }
                 
-                        break // Passer à la production suivante une fois le terminal trouvé
+                        break // Move on to the next production once the terminal is found
                     }
 
                 }
@@ -4191,7 +4193,7 @@ func (g *Genomizer) FindProductionForTerminal(terminal string) ([]IRuleModel, er
     }
 
     // 4. If no output directly generates the terminal, return an error.
-    return nil, fmt.Errorf("aucune production ne génère '%s'", terminal)
+    return nil, fmt.Errorf("no production generates '%s'", terminal)
 }
 
 // -- No longer in use --
@@ -5194,20 +5196,20 @@ func (g *Genomizer) GenerateWithDynamicRules(
 func (g *Genomizer) GeneratePhenotypeFromProductionSequence(productionSequence [][]IRuleModel) (string, error) {
     var phenotype strings.Builder
 
-    // -- Debug -- Log initial : Afficher la séquence de production complète.
+    // -- Debug -- Initial log: display the full production sequence.
     // log.Printf("GeneratePhenotypeFromProductionSequence: Starting with productionSequence: %v", productionSequence)
 
     // Browse the production sequence to extract the terminals.
     // -- Debug -- for i, production := range productionSequence {
     for _, production := range productionSequence {
 
-        // -- Debug -- Log pour chaque production dans la séquence.
+        // -- Debug -- Log for each production in the sequence.
         // log.Printf("GeneratePhenotypeFromProductionSequence: Processing production[%d]: %v", i, production)
         
         // -- Debug -- for j, rule := range production {
         for _, rule := range production {
 
-            // -- Debug -- Log pour chaque règle dans la production.
+            // -- Debug -- Log for each rule in the production.
             // log.Printf(
             //     "GeneratePhenotypeFromProductionSequence: Rule[%d.%d] - Text: %q, Type: %v",
             //     i, j, rule.GetText(), rule.GetSymbolType(),
@@ -5247,7 +5249,7 @@ func (g *Genomizer) GeneratePhenotypeFromProductionSequence(productionSequence [
 
     finalPhenotype := phenotype.String()    
     
-    // -- Debug -- Log final : Phénotype généré.
+    // -- Debug -- Final log: phenotype generated.
     // log.Printf("GeneratePhenotypeFromProductionSequence: Final phenotype generated: %q", finalPhenotype)    
 
     return finalPhenotype, nil
@@ -5737,7 +5739,7 @@ func (g *Genomizer) InferSemanticTag(productionBlock [][]IRuleModel) string {
 }
 
 // -- Not used yet --
-// Initialise productionHistory pour un nouvel individu.
+// Initializes productionHistory for a new individual.
 func (g *Genomizer) InitializeProductionHistory(ind *Individual) error {
 
     if err := g.Genomize(ind.GetGenome(), ind); err != nil {
@@ -6783,7 +6785,7 @@ func (g *Genomizer) SelectProductionByGenome(
 
 /* Stochastic selections */
 
-// SelectProductionByFitness sélectionne une production par fitness.
+// SelectProductionByFitness selects a production by fitness.
 func (g *Genomizer) SelectProductionByFitness(
     codon int,
     choices [][]IRuleModel,
@@ -6823,13 +6825,13 @@ func (g *Genomizer) SelectProductionByFitness(
     return bestProduction
 }
 
-// SelectProductionByRandom sélectionne une production de manière aléatoire.
-// Paramètres :
-// - codon : non utilisé (mais gardé pour cohérence avec les autres méthodes).
-// - choices : les productions possibles pour le symbole non-terminal.
-// Retourne : une production sélectionnée aléatoirement.
+// SelectProductionByRandom selects a production at random.
+// Parameters:
+// - codon: unused (kept for consistency with the other methods).
+// - choices: the possible productions for the non-terminal symbol.
+// Returns: a randomly selected production.
 func (g *Genomizer) SelectProductionByRandom(
-    codon int, // Non utilisé, mais gardé pour cohérence
+    codon int, // Unused, kept for consistency
     choices [][]IRuleModel,
 ) []IRuleModel {
 
@@ -6845,6 +6847,19 @@ func (g *Genomizer) SelectProductionByRandom(
 // Nil-safe: every call site guards on hook != nil.
 func (g *Genomizer) SetHybridizationHook(hook IHybridizationHook) {
     g.hook = hook
+}
+
+// MorphologicalPatterns returns the morphological discovery engine of
+// THIS Genomizer (v1.3.0), building it lazily on first call. The engine
+// is wired to this Genomizer at construction time (controller-to-controller
+// wiring): Discover needs the derivation matter (ProductionHistory,
+// symbol table) that only the Genomizer owns. The hook never sees the
+// concrete type — it receives the IMorphologicalPatterns contract.
+func (g *Genomizer) MorphologicalPatterns() IMorphologicalPatterns {
+    if g.morphoPatterns == nil {
+        g.morphoPatterns = NewMorphologicalPatterns(g)
+    }
+    return g.morphoPatterns
 }
 
 // SpliceGenomeFromHistory rebuilds the individual's genome from its production
@@ -6961,36 +6976,35 @@ func (g *Genomizer) SpliceGenomeFromHistory(individual *Individual) error {
 //     deeply recursive grammar cannot cause a stack overflow.
 //     The traversal order does NOT affect the result (the
 //     terminals are collected in a SET, not a list).
-//  2. Garde de cycle par ensemble « déjà visité » des
-//     non-terminaux : string_tail → string_tail s'arrête net
-//     (déjà-vu = stop, la récursion ne peut pas réentrer).
-//  3. Critère de tri : un symbole est TERMINAL s'il
-//     n'est pas une clé de la table de symboles
-//     (map[string]IRuleModel). La table indexe les règles, donc
-//     les non-terminaux ; tout ce qu'elle ne reconnaît pas est une
-//     feuille.
-//  4. Cas limites :
-//     - non-terminal INCONNU (pas une clé) → ensemble VIDE, pas
-//       d'erreur : esprit nil-safe des contrats d'evoGo. Une
-//       ZoneSpec ancrée sur un inconnu filtre tout — silence
-//       honnête plutôt que panic. Discover ne produit de toute
-//       façon que des ancres réelles du BNF.
-//     - production VIDE (epsilon) → aucun symbole, rien à
-//       trier : l'epsilon n'est PAS un terminal, il n'apparaît
-//       jamais dans le résultat (la dérivation epsilon reste
-//       une affaire du Genomizer, hors du filtrage de zone).
-//  5. DÉTERMINABILITÉ : le résultat est TRIÉ (sort.Strings) —
-//     deux appels successifs, ou deux individus greffés au même
-//     moment, voient le MÊME ordre. Les glosses et le rendu DOT
-//     exigent cette stabilité.
-//  6. MÉMOÏSATION : la grammaire est immuable après chargement —
-//     le résultat par non-terminal est caché (terminalsCache).
-//     Les zones sont réinterrogées à CHAQUE génération (filtrage
-//     de membrane), le cache rend ce coût constant.
-//  7. Garde de cohérence à l'init : chaque terminal résolu DOIT
-//     exister dans l'ensemble global du Serializer
-//     (GetTerminals()) — un terminal hors grammaire est un bug
-//     de construction, à détecter au banc d'essais.
+//  2. Cycle guard via a "already visited" set of non-terminals:
+//     string_tail → string_tail stops short (already-seen = stop,
+//     the recursion cannot reenter).
+//  3. Sorting criterion: a symbol is TERMINAL if it is NOT a key
+//     of the symbol table (map[string]IRuleModel). The table
+//     indexes rules, hence non-terminals; anything it does not
+//     recognize is a leaf.
+//  4. Edge cases:
+//     - UNKNOWN non-terminal (not a key) → EMPTY set, no error:
+//       the nil-safe spirit of evoGo's contracts. A ZoneSpec
+//       anchored on an unknown filters everything — honest
+//       silence rather than a panic. Discover only ever produces
+//       real BNF anchors anyway.
+//     - EMPTY production (epsilon) → no symbol, nothing to sort:
+//       epsilon is NOT a terminal, it never appears in the result
+//       (epsilon derivation remains a Genomizer matter, outside
+//       zone filtering).
+//  5. DETERMINISM: the result is SORTED (sort.Strings) — two
+//     successive calls, or two individuals grafted at the same
+//     moment, see the SAME order. The gloses and the DOT render
+//     require this stability.
+//  6. MEMOIZATION: the grammar is immutable after loading — the
+//     per-non-terminal result is cached (terminalsCache). Zones
+//     are re-queried at EVERY generation (membrane filtering);
+//     the cache makes that cost constant.
+//  7. Consistency guard at init: every resolved terminal MUST
+//     exist in the Serializer's global set (GetTerminals()) — a
+//     terminal outside the grammar is a construction bug, to be
+//     caught on the test bench.
 func (g *Genomizer) TerminalsOf(nonTerminal string) []string {
 
     if cached, ok := g.terminalsCache[nonTerminal]; ok {
@@ -7038,7 +7052,7 @@ func (g *Genomizer) TerminalsOf(nonTerminal string) []string {
 		out = append(out, t)
 	}
 	
-    sort.Strings(out)  // déterminabilité des glesses et du rendu
+    sort.Strings(out)  // determinism of the gloses and the render
 	g.terminalsCache[nonTerminal] = out
 	return out
 }

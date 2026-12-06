@@ -489,7 +489,7 @@ func Step(
 	report.AfterAvg = utils.Average(afterVals)
 
 	// ← immune report: sort "Notable" items by descending delta, truncate
-	// to 3 (a "dramatic" threshold established at delta >= +0.2).
+	// to 3 (a "spectacular" threshold established at delta >= +0.2).
 	sort.Slice(report.Notable, func(a, b int) bool {
 		da := report.Notable[a].After - report.Notable[a].Before
 		db := report.Notable[b].After - report.Notable[b].Before
