@@ -53,11 +53,11 @@ Ce correcteur agit comme un **régulateur dynamique** du génome. Il ajuste les 
 **Exemple de log** :
 
 ```
-Starting decoding for block: [0 0 -1 1 0 1 1 0 1 0 1 6 5 1 7 61 56 38 0 88 99 96 55 118 64 107 103 9 119 45 60 35 55 90 39 0 70 46 114 42 51 63 64 45 8 93 41 66 67 88 74 1 55 39 106 74 61 48 93 114 105 64 86 120 24 31 69 28 32 46 13 46 111 29 93 18 72 56 72 9 42 101 5 57 6 47 21 110 116 25 121 108 97 24 112 38 27 46 44 55 56 57 74 81 81 29 14 16 123 39 125 49 85 94 69 123 38 27 89 2 22 84 16 116 113 30 123], startRule: "grammar"
+Début du décodage pour le bloc : [0 0 -1 1 0 1 1 0 1 0 1 6 5 1 7 61 56 38 0 88 99 96 55 118 64 107 103 9 119 45 60 35 55 90 39 0 70 46 114 42 51 63 64 45 8 93 41 66 67 88 74 1 55 39 106 74 61 48 93 114 105 64 86 120 24 31 69 28 32 46 13 46 111 29 93 18 72 56 72 9 42 101 5 57 6 47 21 110 116 25 121 108 97 24 112 38 27 46 44 55 56 57 74 81 81 29 14 16 123 39 125 49 85 94 69 123 38 27 89 2 22 84 16 116 113 30 123], règle de départ: "grammar"
 ...
-Using non-coding RNA letter_letter_letter_letter_letter_letter_exp: [letter 1 letter 1 letter 1 letter 1 letter 1 letter 1]
+Utilisation d’ARN non codants letter_letter_letter_letter_letter_letter_exp: [letter 1 letter 1 letter 1 letter 1 letter 1 letter 1]
 ...
-Final productions: [[string 1] [letter 1 string_tail 1] [letter 1 letter 1 letter 1 letter 1 letter 1 letter 1] [consonant 1] [vowel 1] [consonant 1] [consonant 1] [vowel 1] [consonant 1] [g 0] [e 0] [l 0] [d 0] [e 0] [n 0]]
+Productions finales : [[string 1] [letter 1 string_tail 1] [letter 1 letter 1 letter 1 letter 1 letter 1 letter 1] [consonant 1] [vowel 1] [consonant 1] [consonant 1] [vowel 1] [consonant 1] [g 0] [e 0] [l 0] [d 0] [e 0] [n 0]]
 ```
 
 #### **Lymphocytes (`CorrectByGenome`)**
@@ -67,12 +67,12 @@ Ce mécanisme effectue une correction globale des individus en identifiant et r�
 **Exemple de log** :
 
 ```
-Starting - usePhenotype=false, individual.phenotype=glllon
-Using implicit production history: [[string 1] [letter 1 string_tail 1] [consonant 1] [consonant 1] [consonant 1] [consonant 1] [vowel 1] [consonant 1] [g 0] [l 0] [l 0] [l 0] [o 0] [n 0]]
-Found factorizable sequence at index 2 to 7 (length 6): [[consonant 1] [consonant 1] [consonant 1] [consonant 1] [vowel 1] [consonant 1]]. Matched rule: letter
-Built expansion for rule "letter" (length 6): [letter 1 letter 1 letter 1 letter 1 letter 1 letter 1]
-Inserted expansion at index 2 for sequence [[consonant 1] [consonant 1] [consonant 1] [consonant 1] [vowel 1] [consonant 1]]
-Encoded genome=[0 0 -1 1 1 1 1 0 1 0 6 6 6 2 7 ...]
+Départ - usePhenotype=false, individual.phenotype=glllon
+Utilisation de l’historique de production implicite : [[string 1] [letter 1 string_tail 1] [consonant 1] [consonant 1] [consonant 1] [consonant 1] [vowel 1] [consonant 1] [g 0] [l 0] [l 0] [l 0] [o 0] [n 0]]
+Séquence factorisable trouvée aux indices 2 à 7 (longueur 6) : [[consonant 1] [consonant 1] [consonant 1] [consonant 1] [vowel 1] [consonant 1]]. Règle correspondante : letter
+Extension créée pour la règle "letter" (longueur 6): [letter 1 letter 1 letter 1 letter 1 letter 1 letter 1]
+Extension insérée à l'index 2 pour la séquence [[consonant 1] [consonant 1] [consonant 1] [consonant 1] [vowel 1] [consonant 1]]
+Encodé genome=[0 0 -1 1 1 1 1 0 1 0 6 6 6 2 7 ...]
 ```
 
 #### **Enzymes réparateurs (`CorrectByGrammaticalPaths`)**
@@ -82,11 +82,11 @@ Ce mécanisme intervient de manière **locale et ciblée** pour réparer des mot
 **Exemple de log** :
 
 ```
-Starting decoding for block: [1 0 1], startRule: "grammar"
-Codon 0 decoded to production by codon index 0: [string 1] for symbol "grammar"
-Codon 0 decoded to production by codon index 1: [letter 1 string_tail 1] for symbol "string"
-Codon 1 decoded to production by codon index 2: [consonant 1] for symbol "letter"
-Final productions: [[string 1] [letter 1 string_tail 1] [consonant 1]]
+Début du décodage pour le bloc : [1 0 1], règle de départ : "grammar"
+Codon 0 décodé en production par l'index de codon 0 : [string 1] pour le symbole "grammar"
+Codon 0 décodé en production par l'index de codon 1 : [letter 1 string_tail 1] pour le symbole "string"
+Codon 1 décodé en production par l'index de codon 2 : [consonant 1] pour le symbole "letter"
+Productions finales : [[string 1] [letter 1 string_tail 1] [consonant 1]]
 ```
 
 L'interface web restitue ces trois mécanismes en différé : le rapport immunitaire de chaque génération (corrections par mécanisme, deltas de fitness avant/après) et les marqueurs d'activité de la courbe du fitness peuvent être parcourus sur [svarin92.github.io/evoGo](https://svarin92.github.io/evoGo) (relecture d'une exécution archivée).
@@ -142,14 +142,14 @@ Population : [golden, golden, golxen, golden, gloden, ...]
 Fitness moyen : 0.88
 Meilleur phénotype : "golden" (fitness = 1.0)
 
-=== Best Individual (Generation 25) ===
-Phenotype: golden
+=== Meilleur Individu (Génération 25) ===
+Phénotype: golden
 Fitness: 1.00
-Genome: [0 0 -1 1 0 1 1 0 1 0 2 6 5 1 7 51 112 36 105 55 74 69 115 69 59 120 48 103 30 112 54 101 46 91 7 23 103 105 107 12 84 58 12 11 56 4 7 67 67 10 38 71 94 49 59 4 39 91 111 25 39 123 65 21 39 86 87 6 17 41 92 28 16 52 50 126 48 18 89 45 114 16 21 51 57 120 62 86 46 48 98 74 102 110 48 11 54 122 115 54 42 110 5 36 36 98 24 36 44 85 104 105 28 28 97 51 1 6 17 100 75 6 26 21 34 14 112], Length: 127
+Génome: [0 0 -1 1 0 1 1 0 1 0 2 6 5 1 7 51 112 36 105 55 74 69 115 69 59 120 48 103 30 112 54 101 46 91 7 23 103 105 107 12 84 58 12 11 56 4 7 67 67 10 38 71 94 49 59 4 39 91 111 25 39 123 65 21 39 86 87 6 17 41 92 28 16 52 50 126 48 18 89 45 114 16 21 51 57 120 62 86 46 48 98 74 102 110 48 11 54 122 115 54 42 110 5 36 36 98 24 36 44 85 104 105 28 28 97 51 1 6 17 100 75 6 26 21 34 14 112], Longueur: 127
 
---- Grammatical Path of the Phenotype ---
-Phenotype: golden (Fitness: 1.00)
-PrintGrammaticalDerivation: history [[string 1] [letter 1 string_tail 1] [consonant 1] [vowel 1] [consonant 1] [consonant 1] [vowel 1] [consonant 1] [g 0] [o 0] [l 0] [d 0] [e 0] [n 0]]
+--- Chemin Grammatical du Phénotype ---
+Phénotype : golden (Fitness: 1.00)
+Afficher la dérivation grammaticale : history [[string 1] [letter 1 string_tail 1] [consonant 1] [vowel 1] [consonant 1] [consonant 1] [vowel 1] [consonant 1] [g 0] [o 0] [l 0] [d 0] [e 0] [n 0]]
  1. string (fitness: 0.77) *
  2. letter string_tail (fitness: 0.77) *
  3. consonant (fitness: 0.77) *
@@ -165,8 +165,8 @@ PrintGrammaticalDerivation: history [[string 1] [letter 1 string_tail 1] [conson
 13. 'e' (fitness: 0.77) *
 14. 'n' (fitness: 0.43)
 ----------------------------------
-2026/07/27 09:56:16 Successfully exported derivation to best_individual.dot
-Best individual: phenotype = golden, fitness = 1.00, Used Codons: 14
+2026/07/27 09:56:16 Dérivation exportée avec succès vers best_individual.dot
+Meilleur individu: phénotype = golden, fitness = 1.00, Codons utilisés : 14
 ```
 
 ### **Que nous disent ces résultats ?**

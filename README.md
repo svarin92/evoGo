@@ -127,20 +127,20 @@ The following example illustrates a **complete execution** of the **evoGo** evol
 **Log excerpt**:
 
 ```plaintext
---- Génération 0 ---
-Population initiale : [glllon, glden, golxen, gooden, gloden, ...]
-Fitness moyen : 0.12
-Meilleur phénotype : "glllon" (fitness = 0.45)
+--- Generation 0 ---
+Initial population: [glllon, glden, golxen, gooden, gloden, ...]
+Average fitness: 0.12
+Best phenotype: "glllon" (fitness = 0.45)
 
---- Génération 10 ---
-Population : [gollen, golden, golxen, gooden, gloden, ...]
-Fitness moyen : 0.45
-Meilleur phénotype : "gollen" (fitness = 0.80)
+--- Generation 10 ---
+Population: [gollen, golden, golxen, gooden, gloden, ...]
+Average fitness: 0.45
+Best phenotype: "gollen" (fitness = 0.80)
 
---- Génération 25 ---
-Population : [golden, golden, golxen, golden, gloden, ...]
-Fitness moyen : 0.88
-Meilleur phénotype : "golden" (fitness = 1.0)
+--- Generation 25 ---
+Population: [golden, golden, golxen, golden, gloden, ...]
+Average fitness: 0.88
+Best phénotype: "golden" (fitness = 1.0)
 
 === Best Individual (Generation 25) ===
 Phenotype: golden
