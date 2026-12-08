@@ -25,6 +25,12 @@ type IDerivationResolver interface {
 	// WeakestNT returns the weakest non-terminal of an individual's derivation
 	// — the raw material of graft targeting.
 	WeakestNT(ind IIndividual) (string, bool)
+
+	// SymbolTable returns the grammar as NATIVE data (v1.3.1): non-terminal → 
+	// the symbol texts of its productions (the BNF hierarchy). The adapter 
+	// pre-processes it (NewGrammarZoning): the tissue's topology derives from 
+	// the grammar — evocell imports nothing of evoGo's models.
+	SymbolTable() map[string][]string
 }
 
 // IHybridizationBinder is the OPTIONAL wiring contract through which evoGo 

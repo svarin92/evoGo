@@ -33,6 +33,19 @@ func NewLinguisticPatternLibrary() *LinguisticPatternLibrary {
     }
 }
 
+// NewMorphologicalPatterns builds the discovery engine wired to its
+// Genomizer (controller/morphology.go): BNF anchoring requires the
+// Genomizer's matter (symbol table, TerminalsOf). The constructor stays
+// here with the other constructors; the competence stays in its own file.
+func NewMorphologicalPatterns(g IGenomizer) *MorphologicalPatterns {
+
+	if g == nil {
+		panic("genomizer cannot be nil")
+	}
+
+	return &MorphologicalPatterns{genomizer: g}
+}
+
 // NewSerializer creates a new instance of Serializer.
 func NewSerializer() ISerializer {
 	return new(Serializer).Create(

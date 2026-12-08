@@ -6849,6 +6849,31 @@ func (g *Genomizer) SetHybridizationHook(hook IHybridizationHook) {
     g.hook = hook
 }
 
+// SymbolTable returns the grammar as NATIVE data (v1.3.1): non-terminal →
+// the symbol texts of its productions. The adapter turns it into the
+// tissue's zoning (NewGrammarZoning): the topology derives from the
+// grammar, never the other way around. The derivation belongs to the
+// Genomizer — an external module reads its table only through contracts.
+func (g *Genomizer) SymbolTable() map[string][]string {
+    table := make(map[string][]string, len(g.symbols))
+
+    for nt, rule := range g.symbols {
+        children := make([]string, 0)
+        
+        for _, production := range rule.GetSymbols() {
+        
+            for _, sym := range production {
+                children = append(children, sym.GetText())
+            }
+        
+        }
+        
+        table[nt] = children
+    }
+    
+    return table
+}
+
 // MorphologicalPatterns returns the morphological discovery engine of
 // THIS Genomizer (v1.3.0), building it lazily on first call. The engine
 // is wired to this Genomizer at construction time (controller-to-controller

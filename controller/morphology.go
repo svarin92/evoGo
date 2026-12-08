@@ -74,14 +74,8 @@ import (
 // within evoGo: same package, no import cycle); the hook only ever sees
 // the CONTRACT and remains ignorant of the injection.
 type MorphologicalPatterns struct {
-	genomizer *Genomizer  // reads the symbol table / anchors (BNF anchoring)
-}
-
-// NewMorphologicalPatterns builds the discovery engine wired to its
-// Genomizer: BNF anchoring requires the Genomizer's matter (symbol
-// table, TerminalsOf).
-func NewMorphologicalPatterns(g *Genomizer) *MorphologicalPatterns {
-	return &MorphologicalPatterns{genomizer: g}
+	genomizer IGenomizer  // reads the symbol table / anchors (BNF anchoring) —
+	                      // the CONTRACT, not the concrete Genomizer
 }
 
 var _ IMorphologicalPatterns = (*MorphologicalPatterns)(nil)
@@ -147,14 +141,14 @@ func (mp *MorphologicalPatterns) Discover(phenotypes []string, threshold float64
 	return patterns
 }
 
-// repeatedSegments — PHASE A. Pure accumulation, mirror of the tissue:
+// repeatedSegments is a pure accumulation, mirror of the tissue:
 // pairwise alignment of similar phenotypes via utils/levenshtein.go
 // (uniform substitution matrix, v1.3.0), extraction of the repeated
 // segments and of their position-signature, plus the two relational
 // detectors of v1.3.0 (additive, periodic). No gloss, no decision.
 func (mp *MorphologicalPatterns) repeatedSegments(phenotypes []string) []place {
 	byPosition := map[string]map[string]bool{}
-	anchorByPosition := map[string][]string{} // position → BNF anchor material
+	anchorByPosition := map[string][]string{}  // position → BNF anchor material
 	addSegments := func(position string, segments ...string) {
 		
 		if byPosition[position] == nil {
@@ -196,7 +190,7 @@ func (mp *MorphologicalPatterns) repeatedSegments(phenotypes []string) []place {
 			pos := positionOf(seg, a)
 			addSegments(pos, seg)
 	
-			// BNF anchor material: the segment's RUNES, not the string
+			// BNF anchor material: the segment's RUNES, not the string 
 			// itself. On a letter-level BNF (terminals = individual
 			// letters), a multi-character segment ("gold", "en") is
 			// NEVER a terminal: anchoring on the string would reject
@@ -273,7 +267,7 @@ func (mp *MorphologicalPatterns) repeatedSegments(phenotypes []string) []place {
 	return places
 }
 
-// anchorOf — the BNF anchor of a place. CLOSED PARADIGM: every anchor
+// anchorOf is the BNF anchor of a place. CLOSED PARADIGM: every anchor
 // symbol must be a terminal of the candidate zone (tested via
 // Genomizer.TerminalsOf); the most specific zone (smallest terminal
 // set covering all symbols) wins. The derivation belongs to the
@@ -334,9 +328,28 @@ func (mp *MorphologicalPatterns) genomizerTerminalSets() map[string]bool {
 	return set
 }
 
-// supportOf — the frequency of the place within the high-performing
-// phenotypes: the fraction of phenotypes exhibiting at least one of
-// the place's instances at its position.
+/* Morphological helpers */
+
+// positionOf classifies a segment's position-signature within its
+// phenotype: prefix, suffix or infix. NOT a generic helper: its output
+// vocabulary IS the place encoding (the same terms glossOf switches on) —
+// it belongs to the discovery, not to the toolbox.
+func positionOf(seg, phenotype string) string {
+
+	switch {
+	case strings.HasPrefix(phenotype, seg):
+		return "prefix"
+	case strings.HasSuffix(phenotype, seg):
+		return "suffix"
+	default:
+		return "infix"
+	}
+
+}
+
+// supportOf returns the frequency of the place within the high-performing
+// phenotypes: the fraction of phenotypes exhibiting at least one of the 
+// place's instances at its position.
 func supportOf(pl place, phenotypes []string) float64 {
 	hits := 0
 	
@@ -351,13 +364,17 @@ func supportOf(pl place, phenotypes []string) float64 {
 			case "suffix":
 				matched = strings.HasSuffix(p, seg)
 			case "period":
+
 				if unit, factor := periodicUnit(p); factor >= 2 {
 					matched = unit == seg
 				}
+
 			case "progression":
+				
 				if _, _, ok := additiveProgression(p); ok {
 					matched = true
 				}
+
 			default:  // infix and any future position
 				matched = strings.Contains(p, seg)
 			}
@@ -374,11 +391,10 @@ func supportOf(pl place, phenotypes []string) float64 {
 	return float64(hits) / float64(len(phenotypes))
 }
 
-// glossOf — the LEGITIMATE host-side gloss: the name is DERIVED from
-// the observed position (final → "suffix", initial → "prefix",
-// constant difference → "progression", repeated template →
-// "period"), never posited beforehand, never an interpretation of
-// the world's content.
+// glossOf returns the LEGITIMATE host-side gloss: the name is DERIVED from
+// the observed position (final → "suffix", initial → "prefix", constant 
+// difference → "progression", repeated template → "period"), never posited 
+// beforehand, never an interpretation of the world's content.
 func glossOf(pl place) string {
 	
 	switch pl.position {
@@ -394,42 +410,6 @@ func glossOf(pl place) string {
 		return "progression"
 	default:
 		return pl.position
-	}
-
-}
-
-// longestCommonSubstring returns the longest common substring of two
-// strings ("" if none). Deterministic: the first maximum found.
-func longestCommonSubstring(a, b string) string {
-	best := ""
-	
-	for i := 0; i < len(a); i++ {
-	
-		for j := i + 1; j <= len(a); j++ {
-			candidate := a[i:j]
-	
-			if len(candidate) > len(best) && strings.Contains(b, candidate) {
-				best = candidate
-			}
-	
-		}
-	
-	}
-	
-	return best
-}
-
-// positionOf classifies a segment's position-signature within its
-// phenotype: prefix, suffix or infix.
-func positionOf(seg, phenotype string) string {
-	
-	switch {
-	case strings.HasPrefix(phenotype, seg):
-		return "prefix"
-	case strings.HasSuffix(phenotype, seg):
-		return "suffix"
-	default:
-		return "infix"
 	}
 
 }
@@ -476,7 +456,7 @@ func additiveProgression(p string) (deltas []string, values []string, ok bool) {
 		v, err := strconv.Atoi(strings.TrimSpace(t))
 
 		if err != nil {
-			return nil, nil, false // not a numeric world: honest silence
+			return nil, nil, false  // not a numeric world: honest silence
 		}
 
 		nums = append(nums, v)
@@ -505,29 +485,4 @@ func additiveProgression(p string) (deltas []string, values []string, ok bool) {
 	}
 
 	return []string{delta}, vals, true
-}
-
-// sortedKeys — deterministic set iteration everywhere.
-func sortedKeys(set map[string]bool) []string {
-	keys := make([]string, 0, len(set))
-
-	for k := range set {
-		keys = append(keys, k)
-	}
-
-	sort.Strings(keys)
-	return keys
-}
-
-// appendUnique — append if not already present (order-preserving).
-func appendUnique(list []string, s string) []string {
-
-	for _, v := range list {
-
-		if v == s {
-			return list
-		}
-
-	}
-	return append(list, s)
 }
