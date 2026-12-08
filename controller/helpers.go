@@ -6,13 +6,15 @@ package controller
 import (
 	"fmt"
 	"log"
+	"sort"
 	"strconv"
 	"strings"
 
     "github.com/svarin92/evoGo/model"
 )
 
-/* Generic helpers */
+
+/* Symbols and productions */
 
 // Check if a symbol is present in a production. Used to detect recursive 
 // rules.
@@ -50,100 +52,6 @@ func CloneSymbols(original map[string]IRuleModel) map[string]IRuleModel {
 	}
 
 	return cloned
-}
-
-// Helper to convert the phenotype to a string.
-func ConvertPhenotypeToString(phenotype any) (string, error) {
-
-    switch p := phenotype.(type) {
-    case string:
-        return p, nil
-    case int, int32, int64, float32, float64:
-        return fmt.Sprintf("%v", p), nil
-    default:
-        return "", fmt.Errorf("unsupported type: %T", phenotype)
-    }
-
-}
-
-// Finds the maximum fitness in a list of individuals.
-func FindMaxFitness(individuals []*Individual) float64 {
-	
-    if len(individuals) == 0 {
-
-        // -- Warning --
-        log.Printf("FindMaxFitness: no individuals")
-        
-        return 0.0
-    }
-
-    maxFitness := individuals[0].GetFitness()
-
-	for _, ind := range individuals[1:] {
-
-		if ind.GetFitness() > maxFitness {
-			maxFitness = ind.GetFitness()
-		}
-
-	}
-
-    // -- Debug --
-    // log.Printf("FindMaxFitness: maxFitness = %v", maxFitness)
-
-	return maxFitness
-}
-
-// Format the contents of a string reduction cache (map[string][][]*RuleModel) 
-// for logs.
-// Example: 
-// - map[string][][]*RuleModel{"a": [["a" (Terminal) → "vowel" (NonTerminal)], 
-//   ["a" (Terminal) → "letter" (NonTerminal)]], ...}.
-func FormatCacheContent(cache *ReductionChainCache) string {
-    cache.mutex.Lock()
-    defer cache.mutex.Unlock()
-
-    formatted := make(map[string]string)
-
-    for symbol, chains := range cache.cache {
-        var chainStrings []string
-    
-        for _, chain := range chains {
-            var symbols []string
-    
-            for _, rule := range chain {
-                symbols = append(symbols, fmt.Sprintf("%s (%v)", rule.GetText(), rule.GetSymbolType()))
-            }
-    
-            chainStrings = append(chainStrings, strings.Join(symbols, " → "))
-        }
-    
-        formatted[symbol] = strings.Join(chainStrings, " | ")
-    }
-    
-    return fmt.Sprintf("%v", formatted)
-}
-
-// Format a reduced string into a readable string.
-// Example: 
-// - []string{"space", "letter", "string"} → "space → letter → string".
-func FormatReductionChain(chain []string) string {
-
-    if len(chain) == 0 {
-        return "Chaîne de réduction vide"
-    }
-    
-    return strings.Join(chain, " → ")
-}
-
-// If the string is a list of *RuleModel or a similar structure.
-func FormatRuleModelChain(chain []IRuleModel) string {
-    var symbols []string
-
-    for _, rule := range chain {
-        symbols = append(symbols, rule.GetText())
-    }
-
-    return strings.Join(symbols, " → ")
 }
 
 // GetBaseSymbols extracts the symbol names from a production or alternative 
@@ -224,15 +132,6 @@ func IsSameSymbol(a, b string) bool {
     return aName == bName
 }
 
-// MaxDepthForPhenotype calculates the reduction depth budget for a
-// phenotype. This is the ONLY place where this rule is defined; all
-// reduction functions must use it.
-func MaxDepthForPhenotype(phenotype string, baseMaxDepth int) int {
-	
-    // Rule: base budget + 1 additional reduction for every 5 characters.
-    return baseMaxDepth + len(phenotype)/5
-}
-
 // ParseSymbol analyze a symbol string to extract the symbol and its type.
 func ParseSymbol(symbolStr string) (string, SymbolType, error) {
     parts := strings.Fields(symbolStr)
@@ -251,10 +150,119 @@ func ParseSymbol(symbolStr string) (string, SymbolType, error) {
     return symbol, SymbolType(symbolType), nil
 }
 
-/* Helpers for the Genomizer.                                                  */
-/* These functions de^pend on the Genomizer's grammar rules and Symbol table.  */
-/* They are used to validate reductions and expansions in the context of       */ 
-/* recursive grammars.                                                         */
+// MaxDepthForPhenotype calculates the reduction depth budget for a
+// phenotype. This is the ONLY place where this rule is defined; all
+// reduction functions must use it.
+func MaxDepthForPhenotype(phenotype string, baseMaxDepth int) int {
+	
+    // Rule: base budget + 1 additional reduction for every 5 characters.
+    return baseMaxDepth + len(phenotype)/5
+}
+
+
+/* Phenotypes and fitness */
+
+// Helper to convert the phenotype to a string.
+func ConvertPhenotypeToString(phenotype any) (string, error) {
+
+    switch p := phenotype.(type) {
+    case string:
+        return p, nil
+    case int, int32, int64, float32, float64:
+        return fmt.Sprintf("%v", p), nil
+    default:
+        return "", fmt.Errorf("unsupported type: %T", phenotype)
+    }
+
+}
+
+// Finds the maximum fitness in a list of individuals.
+func FindMaxFitness(individuals []*Individual) float64 {
+	
+    if len(individuals) == 0 {
+
+        // -- Warning --
+        log.Printf("FindMaxFitness: no individuals")
+        
+        return 0.0
+    }
+
+    maxFitness := individuals[0].GetFitness()
+
+	for _, ind := range individuals[1:] {
+
+		if ind.GetFitness() > maxFitness {
+			maxFitness = ind.GetFitness()
+		}
+
+	}
+
+    // -- Debug --
+    // log.Printf("FindMaxFitness: maxFitness = %v", maxFitness)
+
+	return maxFitness
+}
+
+
+/* Formatting and tracing */
+
+// Format the contents of a string reduction cache (map[string][][]*RuleModel) 
+// for logs.
+// Example: 
+// - map[string][][]*RuleModel{"a": [["a" (Terminal) → "vowel" (NonTerminal)], 
+//   ["a" (Terminal) → "letter" (NonTerminal)]], ...}.
+func FormatCacheContent(cache *ReductionChainCache) string {
+    cache.mutex.Lock()
+    defer cache.mutex.Unlock()
+
+    formatted := make(map[string]string)
+
+    for symbol, chains := range cache.cache {
+        var chainStrings []string
+    
+        for _, chain := range chains {
+            var symbols []string
+    
+            for _, rule := range chain {
+                symbols = append(symbols, fmt.Sprintf("%s (%v)", rule.GetText(), rule.GetSymbolType()))
+            }
+    
+            chainStrings = append(chainStrings, strings.Join(symbols, " → "))
+        }
+    
+        formatted[symbol] = strings.Join(chainStrings, " | ")
+    }
+    
+    return fmt.Sprintf("%v", formatted)
+}
+
+// Format a reduced string into a readable string.
+// Example: 
+// - []string{"space", "letter", "string"} → "space → letter → string".
+func FormatReductionChain(chain []string) string {
+
+    if len(chain) == 0 {
+        return "Chaîne de réduction vide"
+    }
+    
+    return strings.Join(chain, " → ")
+}
+
+// If the string is a list of *RuleModel or a similar structure.
+func FormatRuleModelChain(chain []IRuleModel) string {
+    var symbols []string
+
+    for _, rule := range chain {
+        symbols = append(symbols, rule.GetText())
+    }
+
+    return strings.Join(symbols, " → ")
+}
+
+
+/* Reduction analysis - helpers depending on the Genomizer's grammar rules
+   and symbol table. They validate reductions and expansions in the context
+   of recursive grammars. */
 
 // CanReduceTo checks if a symbol (sourceSymbol) can be reduced to another 
 // symbol (targetSymbol) by tracing back up the hierarchy of production rules 
@@ -587,4 +595,53 @@ func IsReductionOf(prevProduction, production []IRuleModel, g *Genomizer) bool {
     }
 
     return false
+}
+
+
+/* Generic string and collection helpers */
+
+// longestCommonSubstring returns the longest common substring of two
+// strings ("" if none). Deterministic: the first maximum found.
+func longestCommonSubstring(a, b string) string {
+	best := ""
+
+	for i := 0; i < len(a); i++ {
+
+		for j := i + 1; j <= len(a); j++ {
+			candidate := a[i:j]
+
+			if len(candidate) > len(best) && strings.Contains(b, candidate) {
+				best = candidate
+			}
+
+		}
+
+	}
+
+	return best
+}
+
+// sortedKeys applies a deterministic set iteration everywhere.
+func sortedKeys(set map[string]bool) []string {
+	keys := make([]string, 0, len(set))
+
+	for k := range set {
+		keys = append(keys, k)
+	}
+
+	sort.Strings(keys)
+	return keys
+}
+
+// appendUnique appends if not already present (order-preserving).
+func appendUnique(list []string, s string) []string {
+
+	for _, v := range list {
+
+		if v == s {
+			return list
+		}
+
+	}
+	return append(list, s)
 }
