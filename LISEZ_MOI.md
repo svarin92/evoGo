@@ -72,7 +72,7 @@ Utilisation de l’historique de production implicite : [[string 1] [letter 1 st
 Séquence factorisable trouvée aux indices 2 à 7 (longueur 6) : [[consonant 1] [consonant 1] [consonant 1] [consonant 1] [vowel 1] [consonant 1]]. Règle correspondante : letter
 Extension créée pour la règle "letter" (longueur 6): [letter 1 letter 1 letter 1 letter 1 letter 1 letter 1]
 Extension insérée à l'index 2 pour la séquence [[consonant 1] [consonant 1] [consonant 1] [consonant 1] [vowel 1] [consonant 1]]
-Encodé genome=[0 0 -1 1 1 1 1 0 1 0 6 6 6 2 7 ...]
+genome=[0 0 -1 1 1 1 1 0 1 0 6 6 6 2 7 ...] Encodé
 ```
 
 #### **Enzymes réparateurs (`CorrectByGrammaticalPaths`)**
