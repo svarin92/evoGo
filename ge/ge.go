@@ -459,13 +459,19 @@ func Step(
 
 			}			
 
-			if isIndividual && !concreteInd.GetExhausted() && concreteInd.GetFitness() < 0.95 {
+			// (acquired immunity): unlike the innate correctors above
+			// (gated below 0.95), acquired refinement targets
+			// NEAR-OPTIMAL individuals: its whole purpose is the last
+			// few percent (e.g. a violated learned motif in an
+			// otherwise perfect phenotype), so its gate is anything
+			// short of perfect.
+			if isIndividual && !concreteInd.GetExhausted() && concreteInd.GetFitness() < 1.0 {
 
-				// (acquired immunity): a learned, localized response to
-				// the emerging profiles of the hybridization module
-				// (such as antibodies recognizing a previously
-				// encountered antigen). Innate repair (above) runs
-				// first; acquired knowledge refines what it left.
+				// (acquired immunity): a learned, localized response to the 
+				// emerging profiles of the hybridization module (such as 
+				// antibodies recognizing a previously encountered antigen). 
+				// Innate repair (above) runs first; acquired knowledge 
+				// refines what it left.
 				if ok, err := population.CorrectByAcquiredProfile(concreteInd, cfg.Fitness); err != nil {
 
 					// -- Error --
