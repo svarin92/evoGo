@@ -36,6 +36,10 @@ type (
 	IIndividual             = interfaces.IIndividual
 	IMorphologicalPatterns  = interfaces.IMorphologicalPatterns
 	IRuleModel              = interfaces.IRuleModel
+
+	// v1.4.0: acquired immunity (consolidated emerging profiles).
+	IAcquiredProfileSource  = interfaces.IAcquiredProfileSource
+	AcquiredProfile         = interfaces.AcquiredProfile
 )
 
 // Alias ​​for concrete types.

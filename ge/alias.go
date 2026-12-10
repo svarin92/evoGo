@@ -32,8 +32,12 @@ type (
 
 	// v1.3.0: derivation reading surfaced to hybridized modules.
 	IDerivationResolver  = interfaces.IDerivationResolver
-	IHybridizationBinder = interfaces.IHybridizationBinder
+	IHybridizationBinder  = interfaces.IHybridizationBinder
 	IMorphologicalPatterns = interfaces.IMorphologicalPatterns
+
+	// v1.4.0: acquired immunity (consolidated emerging profiles).
+	IAcquiredProfileSource  = interfaces.IAcquiredProfileSource
+	IAcquiredImmunityBinder = interfaces.IAcquiredImmunityBinder
 )
 
 // Structures imported to ensure architectural consistency.

@@ -78,6 +78,12 @@ type Genomizer struct {
     // hook is nil by default: evoGo runs standalone, unchanged.
     hook              IHybridizationHook
 
+    // acquiredSource (v1.4.0) is nil by default: acquired immunity stays
+    // silent unless a hybridization module exports consolidated emerging
+    // profiles (IAcquiredProfileSource, injected at SetHybridizationHook
+    // time via the IAcquiredImmunityBinder mirror contract).
+    acquiredSource    IAcquiredProfileSource
+
     PatternLibrary    *LinguisticPatternLibrary
 
 	// productionHistory represents the history of productions used to 
@@ -1651,7 +1657,258 @@ func (g *Genomizer) CorrectByGrammaticalPaths(
     return false, nil
 }
 
-// CorrectByLinguisticPatterns uses linguistic patterns when correcting 
+// ACQUIRED_PROFILE_MIN_SUPPORT mirrors evoCell's MinProfileSupport: below
+// this relative evidence, a learned motif is not yet knowledge and the
+// acquired corrector stays silent (honest silence).
+const ACQUIRED_PROFILE_MIN_SUPPORT = 0.15
+
+// CorrectByAcquiredProfile (v1.4.0, acquired immunity) corrects an
+// individual against the consolidated emerging profiles learned by the
+// hybridization module. Unlike the innate correctors above, its knowledge
+// is not built into the grammar: it emerges from cellular cycles and
+// travels here as AcquiredProfile data (zonal perception: a profile only
+// constrains what its zone can express, checked via TerminalsOf).
+//
+// The correction is PARTIAL by principle: it never rewrites the whole
+// genome, it proposes localized phenotype repairs (one violated motif at
+// a time) and keeps the first candidate whose fitness STRICTLY improves;
+// the initial state is restored otherwise. Full rewrites belong to the
+// evolutionary loop alone.
+func (g *Genomizer) CorrectByAcquiredProfile(
+    ind IIndividual,
+    fitnessFunction FitnessFunc,
+) (bool, error) {
+
+    concreteInd, ok := ind.(*Individual)
+
+    if !ok {
+        return false, fmt.Errorf("individual is not *Individual")
+    }
+
+    // Honest silences: no source, no fitness function, no profiles.
+    if g.acquiredSource == nil || fitnessFunction == nil {
+        return false, nil
+    }
+
+    profiles := g.acquiredSource.AcquiredProfiles()
+
+    if len(profiles) == 0 {
+        return false, nil
+    }
+
+    // Non-string phenotypes are outside the textual protocol: silence.
+    phenotypeStr, err := ConvertPhenotypeToString(concreteInd.GetPhenotype())
+
+    if err != nil || phenotypeStr == "" {
+        return false, nil
+    }
+
+    // Diagnosis: turn each violated positional constraint into repair
+    // candidates (zonal perception is applied inside).
+    candidates := g.acquiredRepairCandidates(phenotypeStr, profiles)
+
+    if len(candidates) == 0 {
+        return false, nil
+    }
+
+    // Save the initial state once; every failed candidate restores it.
+    oldState := model.SaveIndividualState(concreteInd)
+
+    for _, candidate := range candidates {
+
+        if g.tryAcquiredCandidate(concreteInd, candidate, oldState, fitnessFunction) {
+            return true, nil
+        }
+    }
+
+    return false, nil
+}
+
+// BindAcquiredProfiles stores the acquired-immunity profile source
+// (IAcquiredImmunityBinder, mirror wiring of SetHybridizationHook).
+func (g *Genomizer) BindAcquiredProfiles(source IAcquiredProfileSource) {
+    g.acquiredSource = source
+}
+
+// acquiredRepairCandidates diagnoses the positional constraints carried by
+// the learned profiles against the phenotype, and turns each violation
+// into one or more localized repair candidates. "seq@initial" and
+// "seq@final" yield one positional replacement each; "seq@medial" is a
+// presence constraint, so each non-extreme insertion slot yields one
+// candidate. Profiles below ACQUIRED_PROFILE_MIN_SUPPORT, and motifs not
+// expressible in their zone's terminal alphabet, stay silent.
+func (g *Genomizer) acquiredRepairCandidates(phenotype string, profiles []AcquiredProfile) []string {
+
+    var candidates []string
+    seen := make(map[string]bool)
+
+    addCandidate := func(c string) {
+
+        if c != "" && c != phenotype && !seen[c] {
+            seen[c] = true
+            candidates = append(candidates, c)
+        }
+    }
+
+    for _, profile := range profiles {
+
+        if profile.Support < ACQUIRED_PROFILE_MIN_SUPPORT {
+            continue
+        }
+
+        if profile.NonTerminal == "" || profile.Motifs == "" {
+            continue
+        }
+
+        // Zonal perception: a profile only constrains what its zone can
+        // actually express. Unknown alphabet or inexpressible motif:
+        // silence (no false constraint).
+        if !g.profileExpressible(profile) {
+            continue
+        }
+
+        for _, motif := range strings.Split(profile.Motifs, "|") {
+
+            seq, class, found := strings.Cut(motif, "@")
+
+            if !found || seq == "" {
+                continue
+            }
+
+            switch class {
+
+            case "initial":
+
+                if !strings.HasPrefix(phenotype, seq) && len(phenotype) >= len(seq) {
+                    addCandidate(seq + phenotype[len(seq):])
+                }
+
+            case "final":
+
+                if !strings.HasSuffix(phenotype, seq) && len(phenotype) >= len(seq) {
+                    addCandidate(phenotype[:len(phenotype)-len(seq)] + seq)
+                }
+
+            case "medial":
+
+                if !hasMedialOccurrence(phenotype, seq) {
+
+                    for i := 1; i+len(seq) < len(phenotype); i++ {
+                        addCandidate(phenotype[:i] + seq + phenotype[i+len(seq):])
+                    }
+                }
+            }
+        }
+    }
+
+    return candidates
+}
+
+// profileExpressible reports whether every motif sequence of the profile
+// is writable with the terminal alphabet of its zone (TerminalsOf). An
+// empty alphabet means the zone is unknown to the host: honest silence.
+func (g *Genomizer) profileExpressible(profile AcquiredProfile) bool {
+
+    terminals := g.TerminalsOf(profile.NonTerminal)
+
+    if len(terminals) == 0 {
+        return false
+    }
+
+    allowed := make(map[string]bool, len(terminals))
+
+    for _, t := range terminals {
+        allowed[t] = true
+    }
+
+    for _, motif := range strings.Split(profile.Motifs, "|") {
+
+        seq, _, found := strings.Cut(motif, "@")
+
+        if !found || seq == "" {
+            continue
+        }
+
+        for _, r := range seq {
+
+            if !allowed[string(r)] {
+                return false
+            }
+        }
+    }
+
+    return true
+}
+
+// tryAcquiredCandidate rebuilds the individual for the candidate phenotype
+// (production sequence, genome, phenotype, fitness) and keeps it only if
+// the fitness STRICTLY improves over the saved state. The rebuild recipe
+// is the one shared with CorrectByGrammaticalPaths; validation failure is
+// non-fatal (same fallback semantics). On any failure the initial state
+// is restored and the next candidate starts from a clean slate.
+func (g *Genomizer) tryAcquiredCandidate(
+    ind *Individual,
+    candidate string,
+    oldState model.IndividualState,
+    fitnessFunction FitnessFunc,
+) bool {
+
+    maxDepth := MaxDepthForPhenotype(candidate, DEFAULT_BASE_MAX_DEPTH)
+
+    productionSequence, err := g.RebuildProductionSequenceFromPhenotype(candidate, maxDepth, ind)
+
+    if err != nil || len(productionSequence) == 0 {
+        return false
+    }
+
+    ind.SetProductionHistory(productionSequence)
+
+    // Validation error is non-fatal: the sequence is kept as rebuilt.
+    _ = g.ValidatePhenotypeFromProductionSequence(productionSequence, candidate)
+
+    if err := g.RebuildGenome(ind, true); err != nil {
+        model.RestoreIndividualState(ind, oldState)
+        return false
+    }
+
+    if err := ind.GeneratePhenotype(g); err != nil {
+        model.RestoreIndividualState(ind, oldState)
+        return false
+    }
+
+    if err := ind.Evaluate(fitnessFunction); err != nil {
+        model.RestoreIndividualState(ind, oldState)
+        return false
+    }
+
+    if ind.GetFitness() > oldState.GetFitness() {
+        return true  // strict improvement: the repair is kept
+    }
+
+    model.RestoreIndividualState(ind, oldState)
+
+    return false
+}
+
+// hasMedialOccurrence reports whether seq occurs in s strictly inside the
+// string (neither at the initial nor at the final edge).
+func hasMedialOccurrence(s, seq string) bool {
+
+    for i := 0; i+len(seq) <= len(s); i++ {
+
+        if s[i:i+len(seq)] != seq {
+            continue
+        }
+
+        if i > 0 && i+len(seq) < len(s) {
+            return true
+        }
+    }
+
+    return false
+}
+
+// CorrectByLinguisticPatterns uses linguistic patterns when correcting
 // suboptimal genomes. This method scans the genome to identify poorly 
 // performing codon sequences (e.g., blocks that do not generate a valid 
 // phenotype or have low fitness). For each identified index, a new block 

@@ -95,6 +95,16 @@ func (pop *Population) CorrectByGrammaticalPaths(
 	return pop.immuneSys.CorrectByGrammaticalPaths(ind, fitnessThreshold, fitnessFunction)
 }
 
+// CorrectByAcquiredProfile corrects an individual using the consolidated
+// emerging profiles of the hybridization module (v1.4.0, acquired
+// immunity). Honest silence when no module is attached.
+func (pop *Population) CorrectByAcquiredProfile(
+    ind IIndividual,
+    fitnessFunction FitnessFunc,
+) (bool, error) {
+	return pop.immuneSys.CorrectByAcquiredProfile(ind, fitnessFunction)
+}
+
 // CorrectByTemplate corrects an individual using a template.
 func (pop *Population) CorrectByTemplate(
     ind IIndividual,
@@ -128,6 +138,16 @@ func (pop *Population) SetHybridizationHook(hook IHybridizationHook) {
 	if binder, ok := hook.(IHybridizationBinder); ok {
 		if resolver, ok := pop.genomizer.(IDerivationResolver); ok {
 			binder.BindDerivationContext(resolver, pop.genomizer.MorphologicalPatterns())
+		}
+	}
+
+	// v1.4.0 mirror wiring: if the hook exports consolidated emerging
+	// profiles (its own learned knowledge), inject it into the Genomizer
+	// as the acquired-immunity source. Same one-injection-one-object
+	// pattern as above; no silent fallback anywhere.
+	if src, ok := hook.(IAcquiredProfileSource); ok {
+		if binder, ok := pop.genomizer.(IAcquiredImmunityBinder); ok {
+			binder.BindAcquiredProfiles(src)
 		}
 	}
 }

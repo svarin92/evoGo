@@ -49,6 +49,17 @@ func (adapter *GenomizerImmuneAdapter) CorrectByGrammaticalPaths(
 	return adapter.genomizer.CorrectByGrammaticalPaths(ind, fitnessThreshold, fitnessFunction)
 }
 
+// CorrectByAcquiredProfile delegates to the Genomizer (v1.4.0, acquired
+// immunity: consolidated emerging profiles of the hybridization module).
+func (adapter *GenomizerImmuneAdapter) CorrectByAcquiredProfile(
+    ind IIndividual,
+	fitnessFunction FitnessFunc,
+) (bool, error) {
+
+    // Call to the existing Genomizer method.
+	return adapter.genomizer.CorrectByAcquiredProfile(ind, fitnessFunction)
+}
+
 // CorrectByTemplate delegates to the Genomizer.
 func (adapter *GenomizerImmuneAdapter) CorrectByTemplate(
     ind IIndividual,

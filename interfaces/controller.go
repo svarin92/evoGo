@@ -22,6 +22,13 @@ type IGenomizer interface {
 		fitnessThreshold float64,
 		fitnessFunction FitnessFunc,
 	) (bool, error)
+	// CorrectByAcquiredProfile (v1.4.0, acquired immunity) corrects an
+	// individual using the consolidated emerging profiles exported by
+	// the hybridization module (IAcquiredProfileSource).
+	CorrectByAcquiredProfile(
+		ind IIndividual,
+		fitnessFunction FitnessFunc,
+	) (bool, error)
 	CorrectByTemplate(
 		ind IIndividual,
 		templateFunction TemplateFunc,
@@ -83,6 +90,15 @@ type IImmune interface {
 	CorrectByGrammaticalPaths(
 		ind IIndividual,
 		fitnessThreshold float64,
+		fitnessFunction FitnessFunc,
+	) (bool, error)
+
+	// CorrectByAcquiredProfile (v1.4.0, acquired immunity) corrects an
+	// individual using the consolidated emerging profiles learned by the
+	// hybridization module — a localized response to positional
+	// regularities, distinct from the innate grammatical repair above.
+	CorrectByAcquiredProfile(
+		ind IIndividual,
 		fitnessFunction FitnessFunc,
 	) (bool, error)
 

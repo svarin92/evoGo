@@ -459,6 +459,31 @@ func Step(
 
 			}			
 
+			if isIndividual && !concreteInd.GetExhausted() && concreteInd.GetFitness() < 0.95 {
+
+				// (acquired immunity): a learned, localized response to
+				// the emerging profiles of the hybridization module
+				// (such as antibodies recognizing a previously
+				// encountered antigen). Innate repair (above) runs
+				// first; acquired knowledge refines what it left.
+				if ok, err := population.CorrectByAcquiredProfile(concreteInd, cfg.Fitness); err != nil {
+
+					// -- Error --
+					log.Printf("Step - After CorrectByAcquiredProfile: Acquired error: %v", err)
+
+				} else if ok {
+					newIndividuals[i] = concreteInd
+					report.Enzymes++  // CorrectByAcquiredProfile (acquired immunity)
+					report.Notable = append(report.Notable, IndividualFix{
+						Phenotype: fmt.Sprintf("%v", concreteInd.GetPhenotype()),
+						Before:    beforeFitness,
+						After:     concreteInd.GetFitness(),
+						Mechanism: "acquired",
+					})
+				}
+
+			}
+
 			if isIndividual && concreteInd.GetExhausted() {
 				report.Exhausted++
 			}
