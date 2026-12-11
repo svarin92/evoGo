@@ -1717,9 +1717,18 @@ func (g *Genomizer) CorrectByAcquiredProfile(
     for _, candidate := range candidates {
 
         if g.tryAcquiredCandidate(concreteInd, candidate, oldState, fitnessFunction) {
+            log.Printf(
+                "CorrectByAcquiredProfile: repair KEPT %q -> %q (fitness %.4f -> %.4f)",
+                phenotypeStr, candidate, oldState.GetFitness(), concreteInd.GetFitness(),
+            )
             return true, nil
         }
     }
+
+    log.Printf(
+        "CorrectByAcquiredProfile: %d candidate(s) tried for %q, none strictly improved (fitness %.4f)",
+        len(candidates), phenotypeStr, oldState.GetFitness(),
+    )
 
     return false, nil
 }
@@ -1841,11 +1850,16 @@ func (g *Genomizer) profileExpressible(profile AcquiredProfile) bool {
 }
 
 // tryAcquiredCandidate rebuilds the individual for the candidate phenotype
-// (production sequence, genome, phenotype, fitness) and keeps it only if
-// the fitness STRICTLY improves over the saved state. The rebuild recipe
-// is the one shared with CorrectByGrammaticalPaths; validation failure is
-// non-fatal (same fallback semantics). On any failure the initial state
-// is restored and the next candidate starts from a clean slate.
+// and keeps it only if the fitness STRICTLY improves over the saved state.
+//
+// KEY POINT (validated by run traces, 10 Dec 2026): RebuildGenome with
+// usePhenotype=true re-derives the production history from the
+// individual's CURRENT phenotype (GenomizeFromPhenotype). The candidate
+// must therefore be POSITED on the individual (SetPhenotype) BEFORE the
+// genome rebuild — without it, the rebuilt genome encodes the old
+// phenotype and the regeneration silently reverts to it. The initial
+// state is restored on any failure or non-improvement, so the next
+// candidate starts from a clean slate.
 func (g *Genomizer) tryAcquiredCandidate(
     ind *Individual,
     candidate string,
@@ -1853,30 +1867,30 @@ func (g *Genomizer) tryAcquiredCandidate(
     fitnessFunction FitnessFunc,
 ) bool {
 
-    maxDepth := MaxDepthForPhenotype(candidate, DEFAULT_BASE_MAX_DEPTH)
+    // Posit the candidate as the individual's target phenotype: every
+    // rebuild below (history, genome, regeneration) anchors on it.
+    ind.SetPhenotype(candidate)
 
-    productionSequence, err := g.RebuildProductionSequenceFromPhenotype(candidate, maxDepth, ind)
-
-    if err != nil || len(productionSequence) == 0 {
-        return false
-    }
-
-    ind.SetProductionHistory(productionSequence)
-
-    // Validation error is non-fatal: the sequence is kept as rebuilt.
-    _ = g.ValidatePhenotypeFromProductionSequence(productionSequence, candidate)
-
+    // Rebuild the genome FROM the candidate phenotype (usePhenotype =
+    // true: GenomizeFromPhenotype(candidate) → history → genome).
     if err := g.RebuildGenome(ind, true); err != nil {
+        log.Printf("CorrectByAcquiredProfile: candidate %q: genome rebuild failed: %v", candidate, err)
         model.RestoreIndividualState(ind, oldState)
         return false
     }
 
+    // Validation error is non-fatal (same fallback semantics as
+    // CorrectByGrammaticalPaths): the rebuilt history is kept as is.
+    _ = g.ValidatePhenotypeFromProductionSequence(ind.GetProductionHistory(), candidate)
+
     if err := ind.GeneratePhenotype(g); err != nil {
+        log.Printf("CorrectByAcquiredProfile: candidate %q: phenotype regeneration failed: %v", candidate, err)
         model.RestoreIndividualState(ind, oldState)
         return false
     }
 
     if err := ind.Evaluate(fitnessFunction); err != nil {
+        log.Printf("CorrectByAcquiredProfile: candidate %q: evaluation failed: %v", candidate, err)
         model.RestoreIndividualState(ind, oldState)
         return false
     }
