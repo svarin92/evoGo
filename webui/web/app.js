@@ -147,20 +147,21 @@ function onDerivation(p) {
 }
 
 /* --- Rapport immunitaire : badge actif/repos + cumul du run --- */
-const immuneTotals = { template: 0, genome: 0, enzymes: 0, treated: 0 };
+const immuneTotals = { template: 0, genome: 0, enzymes: 0, acquired: 0, treated: 0 };
 
 function onImmune(p) {
   snapshots[p.generation] = Object.assign(snapshots[p.generation] || {}, { immune: p });
   immuneTotals.template += p.template;
   immuneTotals.genome += p.genome;
   immuneTotals.enzymes += p.enzymes;
+  immuneTotals.acquired += p.acquired || 0;
   immuneTotals.treated += p.treated;
   if (viewGen === null || p.generation === viewGen) renderImmune(p);
 }
 
 function renderImmune(p) {
   const div = $("immune");
-  const total = p.template + p.genome + p.enzymes;
+  const total = p.template + p.genome + p.enzymes + (p.acquired || 0);
   // actif = le système travaille (vert, sans connotation d'alarme) ;
   // au repos = population stable, bonne nouvelle (neutre, PAS rouge :
   // le rouge reste réservé aux états dégradés, ex. épuisés > 0).
@@ -170,14 +171,15 @@ function renderImmune(p) {
   const mechanisms = total > 0
     ? `<span class="text-xs opacity-80">
         ${p.template} ARN non-codants · ${p.genome} lymphocytes ·
-        ${p.enzymes} enzymes de réparation
+        ${p.enzymes} enzymes de réparation · ${p.acquired || 0} immunité acquise
         ${p.exhausted ? ` · ${p.exhausted} épuisés` : ""}
        </span>`
     : "";
   const notable = p.notable.map((f) => {
     const delta = (f.after - f.before).toFixed(2);
     const mech = f.mechanism === "ncrna" ? "ARN non-codant"
-      : f.mechanism === "lymphocyte" ? "lymphocyte" : "enzyme";
+      : f.mechanism === "lymphocyte" ? "lymphocyte"
+      : f.mechanism === "acquired" ? "immunité acquise" : "enzyme";
     return `<li class="font-mono text-xs">${f.phenotype} :
       ${f.before.toFixed(2)} → ${f.after.toFixed(2)}
       <b>(${delta >= 0 ? "+" : ""}${delta})</b> · ${mech}</li>`;
@@ -189,7 +191,8 @@ function renderImmune(p) {
       ${immuneTotals.treated} génomes traités ·
       ${immuneTotals.template} ARN non-codants ·
       ${immuneTotals.genome} lymphocytes ·
-      ${immuneTotals.enzymes} enzymes</p>`;
+      ${immuneTotals.enzymes} enzymes ·
+      ${immuneTotals.acquired} immunité acquise</p>`;
 }
 
 /* --- Marqueurs immunitaires sur la courbe --- */
@@ -205,12 +208,13 @@ function immuneMarkers(x, y) {
     const imm = snap.immune;
     if (!imm) continue;
     const gen = +g;
-    const total = imm.template + imm.genome + imm.enzymes;
+    const total = imm.template + imm.genome + imm.enzymes + (imm.acquired || 0);
     // Tick : vague d'activité immunitaire, couleur du mécanisme dominant.
     // class/data-gen portent l'info de survol (infobulle de contexte).
     if (total >= IMMUNE_WAVE_MIN) {
-      const color = imm.template >= imm.genome && imm.template >= imm.enzymes ? "#14b8a6"
-        : imm.genome >= imm.enzymes ? "#f59e0b" : "#ef4444";
+      const color = imm.template >= imm.genome && imm.template >= imm.enzymes && imm.template >= (imm.acquired || 0) ? "#14b8a6"
+        : imm.genome >= imm.enzymes && imm.genome >= (imm.acquired || 0) ? "#f59e0b"
+        : (imm.acquired || 0) >= imm.enzymes ? "#8b5cf6" : "#ef4444";
       ticks += `<line class="imm-marker" data-gen="${gen}" x1="${x(gen)}" y1="${y(0) + 3}" x2="${x(gen)}" y2="${y(0) + 8}" stroke="${color}" stroke-width="2"/>`;
     }
     // Cercle : bond de fitness dû au système immunitaire (un par génération).
@@ -242,12 +246,13 @@ const chartBox = $("chartBox");
 function tipText(gen) {
   const imm = (snapshots[gen] || {}).immune;
   if (!imm) return null;
-  const total = imm.template + imm.genome + imm.enzymes;
+  const total = imm.template + imm.genome + imm.enzymes + (imm.acquired || 0);
   const parts = [
     `Génération ${imm.generation}`,
     total > 0
       ? `${total} corrections : ${imm.template} ARN non-codants, ` +
-        `${imm.genome} lymphocytes, ${imm.enzymes} enzymes` +
+        `${imm.genome} lymphocytes, ${imm.enzymes} enzymes, ` +
+        `${imm.acquired || 0} immunité acquise` +
         (imm.exhausted ? `, ${imm.exhausted} épuisés` : "")
       : "système immunitaire au repos",
   ];

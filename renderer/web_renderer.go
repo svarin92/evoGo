@@ -56,6 +56,7 @@ type ImmunePayload struct {
 	Template   int          `json:"template"`  // Non-coding RNAs
 	Genome     int          `json:"genome"`    // lymphocytes B/T
 	Enzymes    int          `json:"enzymes"`   // repair enzymes
+	Acquired   int          `json:"acquired"`  // acquired immunity (learned profiles)
 	Treated    int          `json:"treated"`
 	Exhausted  int          `json:"exhausted"`
 	BeforeAvg  float64      `json:"beforeAvg"`
@@ -273,7 +274,7 @@ func (w *WebRenderer) PrintGrammaticalDerivation(provider IProductionHistoryProv
 // PrintImmuneReport outputs the aggregated immune report for the generation
 // (active/resting status, count by mechanism, and before/after deltas).
 func (w *WebRenderer) PrintImmuneReport(report ImmuneReport) {
-	total := report.Template + report.Genome + report.Enzymes
+	total := report.Template + report.Genome + report.Enzymes + report.Acquired
 	notable := make([]NotableFix, 0, len(report.Notable))
 
 	for _, f := range report.Notable {
@@ -288,6 +289,7 @@ func (w *WebRenderer) PrintImmuneReport(report ImmuneReport) {
 		Template:   report.Template,
 		Genome:     report.Genome,
 		Enzymes:    report.Enzymes,
+		Acquired:   report.Acquired,
 		Treated:    report.Treated,
 		Exhausted:  report.Exhausted,
 		BeforeAvg:  report.BeforeAvg,

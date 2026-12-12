@@ -217,16 +217,16 @@ func (r *Renderer) PrintGrammaticalDerivation(provider IProductionHistoryProvide
 // PrintImmuneReport logs the aggregated immune report for the generation.
 func (r *Renderer) PrintImmuneReport(report ImmuneReport) {
 
-    if report.Template+report.Genome+report.Enzymes == 0 {
+    if report.Template+report.Genome+report.Enzymes+report.Acquired == 0 {
         fmt.Printf("Generation %d · immune system at rest · stable population\n",
             report.Generation)
         return
     }
     
     fmt.Printf("Generation %d · immune system active · %d genomes processed: "+
-        "%d non-coding RNAs, %d lymphocytes, %d repair enzymes, %d exhausted\n",
+        "%d non-coding RNAs, %d lymphocytes, %d repair enzymes, %d acquired, %d exhausted\n",
         report.Generation, report.Treated,
-        report.Template, report.Genome, report.Enzymes, report.Exhausted)
+        report.Template, report.Genome, report.Enzymes, report.Acquired, report.Exhausted)
     
     for _, f := range report.Notable { 
         fmt.Printf("  %s : %.2f → %.2f (%+.2f) · %s\n",

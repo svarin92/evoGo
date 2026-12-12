@@ -5,7 +5,7 @@ package interfaces
 
 type ImmuneReport struct { 
 	Generation int
-	Template, Genome, Enzymes, Treated, Exhausted int 
+	Template, Genome, Enzymes, Acquired, Treated, Exhausted int 
 	BeforeAvg, AfterAvg float64
     Notable []IndividualFix 
 }
