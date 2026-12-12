@@ -479,7 +479,7 @@ func Step(
 
 				} else if ok {
 					newIndividuals[i] = concreteInd
-					report.Enzymes++  // CorrectByAcquiredProfile (acquired immunity)
+					report.Acquired++  // CorrectByAcquiredProfile (acquired immunity)
 					report.Notable = append(report.Notable, IndividualFix{
 						Phenotype: fmt.Sprintf("%v", concreteInd.GetPhenotype()),
 						Before:    beforeFitness,
@@ -496,6 +496,73 @@ func Step(
 						
 		}
     
+	}
+
+	// (acquired immunity, elites — v1.4.2): the living elites of the
+	// CURRENT population are diagnosed here, BEFORE replacement.
+	// Until now they escaped every corrector: GenerationalReplacement
+	// re-injects them as copies AFTER the immune cascade, so the best
+	// individual could carry a violated learned motif forever (e.g.
+	// "go_den" staying at 0.99 while the consolidated profiles
+	// diagnose it as "gol@initial"). The acquired corrector exists
+	// exactly for these last few percent. The repair stays PARTIAL
+	// (localized motif repair, strict improvement only): a full
+	// rewrite still belongs to the evolutionary loop alone. Gate:
+	// fitness < 1.0 (the exhausted flag is NOT gated here, cf. the
+	// comment below).
+	if cfg.Elite > 0 && len(population.individuals) > 0 {
+
+		elites := make([]IIndividual, len(population.individuals))
+		copy(elites, population.individuals)
+		sort.Slice(elites, func(a, b int) bool {
+			return elites[a].GetFitness() > elites[b].GetFitness()
+		})
+
+		for i := 0; i < cfg.Elite && i < len(elites); i++ {
+
+			concreteInd, isIndividual := elites[i].(*Individual)
+
+			// The exhausted flag is deliberately NOT gated here
+			// (v1.4.3). Exhaustion is earned against the INNATE
+			// correctors (template/genome/enzyme), whose repair
+			// attempts posited intermediates the grammar could not
+			// reduce — it says nothing about the acquired channel,
+			// which reasons from a different knowledge base (the
+			// learned profiles). An exhausted elite still carries a
+			// VALID phenotype worth the last few percent (cf. the
+			// "golnen" elite: 0.99 forever, exhausted at gen 2 while
+			// the profiles diagnose it as one motif away). Safety is
+			// unchanged: tryAcquiredCandidate restores the full state
+			// (exhaustion included) on every failure, and a KEPT
+			// repair means a fresh genome rebuilt from the candidate —
+			// the chronic flag is obsolete, the elite is redeemed.
+			if !isIndividual || concreteInd.GetFitness() >= 1.0 {
+				continue
+			}
+
+			wasExhausted := concreteInd.GetExhausted()
+
+			beforeElite := concreteInd.GetFitness()
+
+			if fixed, err := population.CorrectByAcquiredProfile(concreteInd, cfg.Fitness); err != nil {
+
+				// -- Error --
+				log.Printf("Step - Elite acquired correction: Acquired error: %v", err)
+
+			} else if fixed {
+				concreteInd.SetExhausted(false)  // remission: the repair redeemed the elite
+				report.Acquired++  // CorrectByAcquiredProfile (acquired immunity)
+				if wasExhausted {
+					log.Printf("Step - Elite acquired correction: exhausted elite redeemed (%v)", concreteInd.GetPhenotype())
+				}
+				report.Notable = append(report.Notable, IndividualFix{
+					Phenotype: fmt.Sprintf("%v", concreteInd.GetPhenotype()),
+					Before:    beforeElite,
+					After:     concreteInd.GetFitness(),
+					Mechanism: "acquired",
+				})
+			}
+		}
 	}
 
 	// ← immune report: before/after averages. BeforeAvg: average fitness 

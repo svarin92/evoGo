@@ -40,6 +40,9 @@ type (
 	// v1.4.0: acquired immunity (consolidated emerging profiles).
 	IAcquiredProfileSource  = interfaces.IAcquiredProfileSource
 	AcquiredProfile         = interfaces.AcquiredProfile
+
+	// v1.4.1: acquired immunity feedback (repair outcomes per zone/motif).
+	IAcquiredImmunityReporter = interfaces.IAcquiredImmunityReporter
 )
 
 // Alias ​​for concrete types.

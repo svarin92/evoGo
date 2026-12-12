@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	lru "github.com/hashicorp/golang-lru"
@@ -57,6 +58,16 @@ type Genomizer struct {
     morphoPatterns    IMorphologicalPatterns // v1.3.0: lazily built by MorphologicalPatterns()
 	usedCodons        int
 	usedWraps         int
+
+	// slotTrace records, in decode order, the genome slot read for each
+	// production of the last DecodeCodonBlockWithDynamicRules call (one
+	// entry per codon read: plain, derived or -1 marker). It is the raw
+	// material of SITE-SPECIFIC REPAIR (v1.4.4): the targeted codon edit
+	// that rewrites the residue of the exact slots which produced a
+	// lesion, instead of rebuilding the whole genome (the evolutionary
+	// loop's prerogative). Same lifetime as usedCodons: reset at each
+	// decode, meaningful only right after one.
+	slotTrace []int
 
     currentRecursiveProduction []IRuleModel  // Recursive production in progress (e.g., [letter 1 string_tail 1])
 
@@ -1027,6 +1038,13 @@ func (g *Genomizer) GetUsedCodons() int {
 	return g.usedCodons
 }
 
+// GetSlotTrace returns the genome slot read for each production of the
+// last decode (cf. slotTrace). Actor-unsafe by design: meaningful only
+// immediately after a decode on the same Genomizer.
+func (g *Genomizer) GetSlotTrace() []int {
+	return g.slotTrace
+}
+
 func (g *Genomizer) GetUsedWraps() int {
 	return g.usedWraps
 }
@@ -1714,12 +1732,26 @@ func (g *Genomizer) CorrectByAcquiredProfile(
     // Save the initial state once; every failed candidate restores it.
     oldState := model.SaveIndividualState(concreteInd)
 
+    // v1.4.1: feedback channel. The source may implement the optional
+    // reporter contract to build a toxicity memory from repair outcomes
+    // (per zone/motif). Absent: no feedback, no behavior change.
+    reporter, hasReporter := g.acquiredSource.(IAcquiredImmunityReporter)
+
     for _, candidate := range candidates {
 
-        if g.tryAcquiredCandidate(concreteInd, candidate, oldState, fitnessFunction) {
+        kept := g.tryAcquiredCandidate(concreteInd, candidate.phenotype, oldState, fitnessFunction)
+
+        // Report the verdict per (zone, motif): the immune memory's raw
+        // material. Reported even on success, so the learner can redeem
+        // a suspect motif (a kept repair vouches for it).
+        if hasReporter {
+            reporter.ReportRepairOutcome(candidate.zone, candidate.motif, kept)
+        }
+
+        if kept {
             log.Printf(
                 "CorrectByAcquiredProfile: repair KEPT %q -> %q (fitness %.4f -> %.4f)",
-                phenotypeStr, candidate, oldState.GetFitness(), concreteInd.GetFitness(),
+                phenotypeStr, candidate.phenotype, oldState.GetFitness(), concreteInd.GetFitness(),
             )
             return true, nil
         }
@@ -1733,6 +1765,18 @@ func (g *Genomizer) CorrectByAcquiredProfile(
     return false, nil
 }
 
+// acquiredCandidate is one localized repair proposal WITH ITS ORIGIN: the
+// zone that learned the profile and the motif that diagnosed the lesion.
+// The attribution is the immune memory's raw material — outcomes are
+// reported per (zone, motif), never per candidate string (the same
+// phenotype can be proposed by several zones; the memory cares about the
+// KNOWLEDGE that failed, not the string it happened to produce).
+type acquiredCandidate struct {
+    phenotype string
+    zone      string
+    motif     string // "seq@class"
+}
+
 // BindAcquiredProfiles stores the acquired-immunity profile source
 // (IAcquiredImmunityBinder, mirror wiring of SetHybridizationHook).
 func (g *Genomizer) BindAcquiredProfiles(source IAcquiredProfileSource) {
@@ -1741,21 +1785,25 @@ func (g *Genomizer) BindAcquiredProfiles(source IAcquiredProfileSource) {
 
 // acquiredRepairCandidates diagnoses the positional constraints carried by
 // the learned profiles against the phenotype, and turns each violation
-// into one or more localized repair candidates. "seq@initial" and
-// "seq@final" yield one positional replacement each; "seq@medial" is a
-// presence constraint, so each non-extreme insertion slot yields one
-// candidate. Profiles below ACQUIRED_PROFILE_MIN_SUPPORT, and motifs not
-// expressible in their zone's terminal alphabet, stay silent.
-func (g *Genomizer) acquiredRepairCandidates(phenotype string, profiles []AcquiredProfile) []string {
+// into one or more localized repair candidates, each ATTRIBUTED to the
+// (zone, motif) that diagnosed it — the attribution the reporter feeds
+// the immune memory with. "seq@initial" and "seq@final" yield one
+// positional replacement each; "seq@medial" is a presence constraint, so
+// each non-extreme insertion slot yields one candidate. Profiles below
+// ACQUIRED_PROFILE_MIN_SUPPORT, and motifs not expressible in their
+// zone's terminal alphabet, stay silent. A phenotype proposed by several
+// origins keeps the FIRST attribution (deterministic: profiles arrive
+// zone-sorted from the source).
+func (g *Genomizer) acquiredRepairCandidates(phenotype string, profiles []AcquiredProfile) []acquiredCandidate {
 
-    var candidates []string
+    var candidates []acquiredCandidate
     seen := make(map[string]bool)
 
-    addCandidate := func(c string) {
+    addCandidate := func(c, zone, motif string) {
 
         if c != "" && c != phenotype && !seen[c] {
             seen[c] = true
-            candidates = append(candidates, c)
+            candidates = append(candidates, acquiredCandidate{phenotype: c, zone: zone, motif: motif})
         }
     }
 
@@ -1789,13 +1837,13 @@ func (g *Genomizer) acquiredRepairCandidates(phenotype string, profiles []Acquir
             case "initial":
 
                 if !strings.HasPrefix(phenotype, seq) && len(phenotype) >= len(seq) {
-                    addCandidate(seq + phenotype[len(seq):])
+                    addCandidate(seq+phenotype[len(seq):], profile.NonTerminal, motif)
                 }
 
             case "final":
 
                 if !strings.HasSuffix(phenotype, seq) && len(phenotype) >= len(seq) {
-                    addCandidate(phenotype[:len(phenotype)-len(seq)] + seq)
+                    addCandidate(phenotype[:len(phenotype)-len(seq)]+seq, profile.NonTerminal, motif)
                 }
 
             case "medial":
@@ -1803,7 +1851,7 @@ func (g *Genomizer) acquiredRepairCandidates(phenotype string, profiles []Acquir
                 if !hasMedialOccurrence(phenotype, seq) {
 
                     for i := 1; i+len(seq) < len(phenotype); i++ {
-                        addCandidate(phenotype[:i] + seq + phenotype[i+len(seq):])
+                        addCandidate(phenotype[:i]+seq+phenotype[i+len(seq):], profile.NonTerminal, motif)
                     }
                 }
             }
@@ -1867,6 +1915,22 @@ func (g *Genomizer) tryAcquiredCandidate(
     fitnessFunction FitnessFunc,
 ) bool {
 
+    // v1.4.4 SITE-SPECIFIC REPAIR FIRST: for a localized lesion (a
+    // candidate that differs from the current phenotype in few
+    // characters, same length), the targeted codon edit rewrites the
+    // residues of the exact slots that produced the lesion — on the
+    // individual's OWN genome, which already decodes faithfully. The
+    // whole-genome rebuild below remains the fallback for the other
+    // cases (it is verdict-filtered, but its roundtrip is unfaithful:
+    // cf. the ROUNDTRIP DRIFT traces and the fidelity work item).
+    if g.tryTargetedCodonEdit(ind, candidate, oldState, fitnessFunction) {
+        log.Printf(
+            "CorrectByAcquiredProfile: targeted repair KEPT %q -> %q (fitness %.4f -> %.4f)",
+            oldState.GetPhenotype(), ind.GetPhenotype(), oldState.GetFitness(), ind.GetFitness(),
+        )
+        return true
+    }
+
     // Posit the candidate as the individual's target phenotype: every
     // rebuild below (history, genome, regeneration) anchors on it.
     ind.SetPhenotype(candidate)
@@ -1899,6 +1963,10 @@ func (g *Genomizer) tryAcquiredCandidate(
         return true  // strict improvement: the repair is kept
     }
 
+    // v1.4.6: the per-event infidelity trace is gone (the chantier it
+    // diagnosed is closed); the bounded ROUNDTRIP DRIFT trace in
+    // RebuildGenome is the standing regression guard.
+
     model.RestoreIndividualState(ind, oldState)
 
     return false
@@ -1921,6 +1989,394 @@ func hasMedialOccurrence(s, seq string) bool {
 
     return false
 }
+
+// targetedDeclineLogs bounds the targeted-repair decline traces: the
+// reasons are diagnostic (which gate refused how often), not per-event
+// chatter. Only NEAR-OPTIMAL individuals are traced: the weak ones
+// decline "unfaithful" by design (their genomes come from the
+// unfaithful rebuild path), and their noise would drown the elite's
+// signal — the very case the site-specific repair exists for.
+var targetedDeclineLogs atomic.Int32
+
+// targetedDecline traces (bounded, near-optimal individuals only) why
+// a site-specific repair attempt did not apply. The rebuild fallback
+// takes over in every case.
+func targetedDecline(reason, current, candidate string, fitness float64) {
+
+    if fitness < 0.5 {
+        return  // the weak crowd: expected, uninformative
+    }
+
+    if n := targetedDeclineLogs.Add(1); n <= 30 {
+        log.Printf(
+            "CorrectByAcquiredProfile: targeted repair declined (%s): %q -> %q (fitness %.4f)",
+            reason, current, candidate, fitness,
+        )
+    }
+}
+
+// MaxTargetedRepairDiffs bounds the SITE-SPECIFIC REPAIR: a candidate
+// that differs from the current phenotype in more characters than this
+// is a rewrite, not a lesion — it belongs to the rebuild path (or to
+// the evolutionary loop), never to a localized edit.
+const MaxTargetedRepairDiffs = 3
+
+// tryTargetedCodonEdit performs the SITE-SPECIFIC REPAIR (v1.4.4, the
+// roundtrip fidelity fix): instead of REBUILDING the whole genome from
+// the candidate phenotype (a roundtrip proven unfaithful — the
+// reconstruction synthesizes macro productions no grammar alternative
+// can encode, cf. the ROUNDTRIP DRIFT traces), it edits the RESIDUES of
+// the exact genome slots that produced each lesion, on the individual's
+// OWN genome — which already decodes faithfully to its current
+// phenotype.
+//
+// The mechanism: the slot trace (GetSlotTrace, 1:1 with the decoded
+// production history) identifies, for the differing character, the two
+// reads that produced it: the CLASS read (the parent rule's codon that
+// elected the character's class, e.g. letter -> consonant) and the
+// TERMINAL read (the class rule's codon that elected the character,
+// e.g. consonant -> "l"). Rewriting their residues — keeping the
+// quotients, so overlapped reads at the same slots drift as little as
+// possible — turns the lesion into the candidate character WITHOUT
+// touching the decode's structure (single-symbol alternatives have
+// identical arities: the queue and slot layout are unchanged).
+//
+// The repair stays PARTIAL (only the lesion's slots are touched) and
+// VERDICT-FILTERED like every acquired correction: kept only on strict
+// improvement, fully restored otherwise. It is the genome-level twin
+// of site-specific DNA repair: the enzyme cuts at the lesion, it does
+// not rewrite the chromosome.
+func (g *Genomizer) tryTargetedCodonEdit(
+    ind *Individual,
+    candidate string,
+    oldState model.IndividualState,
+    fitnessFunction FitnessFunc,
+) bool {
+
+    current, ok := ind.GetPhenotype().(string)
+
+    // Only same-length, few-character candidates are lesions; anything
+    // else is out of the targeted path's jurisdiction.
+    if !ok || current == "" || len(current) != len(candidate) {
+        targetedDecline("length", current, candidate, oldState.GetFitness())
+        return false
+    }
+
+    diffs := make([]int, 0, MaxTargetedRepairDiffs)
+
+    for i := 0; i < len(current); i++ {
+
+        if current[i] != candidate[i] {
+            diffs = append(diffs, i)
+        }
+    }
+
+    if len(diffs) == 0 || len(diffs) > MaxTargetedRepairDiffs {
+        targetedDecline("diffs", current, candidate, oldState.GetFitness())
+        return false
+    }
+
+    // Refresh the slot trace for THIS individual's genome: the trace is
+    // per-decode and the last decode may have been another individual's.
+    // The regeneration is also the faithfulness check: an individual
+    // whose genome does not decode back to its own phenotype has no
+    // faithful slots to edit — decline (restored below), the rebuild
+    // path will handle it.
+    if err := ind.GeneratePhenotype(g); err != nil {
+        model.RestoreIndividualState(ind, oldState)
+        targetedDecline("regen-error", current, candidate, oldState.GetFitness())
+        return false
+    }
+
+    if regenerated, ok := ind.GetPhenotype().(string); !ok || regenerated != current {
+        model.RestoreIndividualState(ind, oldState)
+        // v1.4.5: name WHAT the regeneration produced, not just that it
+        // drifted — the next verdict must be readable without touching
+        // the code again.
+        reason := "unfaithful"
+        if ok {
+            reason = fmt.Sprintf("unfaithful: regen %q", regenerated)
+        }
+        targetedDecline(reason, current, candidate, oldState.GetFitness())
+        return false
+    }
+
+    edits, ok := g.targetedEditsFor(ind, current, candidate, diffs, oldState.GetFitness())
+
+    if !ok {
+        model.RestoreIndividualState(ind, oldState)
+        targetedDecline("convention", current, candidate, oldState.GetFitness())
+        return false
+    }
+
+    // Apply the site-specific edits on a trial genome: quotients are
+    // preserved, only the residues change.
+    trial := make([]int, len(ind.GetGenome()))
+    copy(trial, ind.GetGenome())
+
+    for slot, value := range edits {
+
+        if slot >= 0 && slot < len(trial) {
+            trial[slot] = value
+        }
+    }
+
+    ind.SetGenome(trial)
+
+    if err := ind.GeneratePhenotype(g); err != nil {
+        model.RestoreIndividualState(ind, oldState)
+        return false
+    }
+
+    if err := ind.Evaluate(fitnessFunction); err != nil {
+        model.RestoreIndividualState(ind, oldState)
+        return false
+    }
+
+    if ind.GetFitness() > oldState.GetFitness() {
+        return true  // strict improvement: the lesion is redeemed, the genome stays the individual's own
+    }
+
+    model.RestoreIndividualState(ind, oldState)
+
+    return false
+}
+
+// targetedEditsFor computes the slot -> codon value map that rewrites
+// the class and terminal reads of each differing character. It relies
+// on the structural convention of the decoded history: the k-th
+// CLASS entry (single-symbol production whose symbol rules is
+// all-terminal-alternatives, e.g. [consonant]) corresponds to the k-th
+// character, and so does the k-th TERMINAL entry (single-symbol
+// terminal production, e.g. [g]). Grammars whose histories do not
+// satisfy this convention (counts mismatch) honestly decline.
+func (g *Genomizer) targetedEditsFor(
+    ind *Individual,
+    current, candidate string,
+    diffs []int,
+    fitness float64,
+) (map[int]int, bool) {
+
+    history := ind.GetProductionHistory()
+    trace := g.GetSlotTrace()
+
+    // The trace must align 1:1 with the history (it does by
+    // construction, but honesty costs nothing here).
+    if len(trace) != len(history) {
+        targetedDecline(fmt.Sprintf("trace %d vs history %d", len(trace), len(history)), current, candidate, fitness)
+        return nil, false
+    }
+
+    classSlots := make([]int, 0, len(current))
+    terminalSlots := make([]int, 0, len(current))
+
+    for i, production := range history {
+
+        if len(production) != 1 {
+            continue  // multi-symbol productions are structure, not matter
+        }
+
+        symbol := production[0]
+
+        if symbol.GetSymbolType() == Terminal {
+            terminalSlots = append(terminalSlots, trace[i])
+            continue
+        }
+
+        // Non-terminal single symbol: a CLASS entry iff its rule's
+        // alternatives are all single terminals (vowel/consonant/space
+        // qualify; structural symbols like string do not).
+        rule, exists := g.GetSymbols()[baseSymbolText(symbol.GetText())]
+
+        if !exists || !isClassRule(rule) {
+            continue
+        }
+
+        classSlots = append(classSlots, trace[i])
+    }
+
+    if len(classSlots) != len(current) || len(terminalSlots) != len(current) {
+        targetedDecline(fmt.Sprintf("convention counts: %d classes, %d terminals, %d chars", len(classSlots), len(terminalSlots), len(current)), current, candidate, fitness)
+        return nil, false  // this history does not follow the convention: honest decline
+    }
+
+    genome := ind.GetGenome()
+    edits := make(map[int]int)
+
+    for _, p := range diffs {
+
+        newChar := string(candidate[p])
+        oldChar := string(current[p])
+
+        // The TERMINAL read: the class rule that produces the new
+        // character, and the alternative that elects it.
+        className, classAlt, found := g.findClassRuleFor(newChar)
+
+        if !found {
+            targetedDecline("no class rule for "+newChar, current, candidate, fitness)
+            return nil, false
+        }
+
+        // The CLASS read: the parent rule that elects the new class.
+        parentAlt, parentSize, found := g.findParentAltFor(className)
+
+        if !found {
+            targetedDecline("no parent rule for "+className, current, candidate, fitness)
+            return nil, false
+        }
+
+        // Class slot: only rewritten when the class actually changes
+        // (e.g. space -> consonant). Quotient preserved.
+        oldClass := g.classOf(oldChar, className)
+
+        if oldClass != className {
+            slot := classSlots[p]
+            edits[slot] = residueValue(genome, slot, parentAlt, parentSize)
+        }
+
+        // Terminal slot: the character's own election. Quotient preserved.
+        slot := terminalSlots[p]
+        classRuleSize := g.classRuleSize(className)
+        edits[slot] = residueValue(genome, slot, classAlt, classRuleSize)
+    }
+
+    return edits, true
+}
+
+// residueValue returns the genome value at `slot` with its residue
+// rewritten to `residue` modulo `size` — the quotient is preserved so
+// that other reads at the same slot (overlaps are legal in the decode
+// layout) drift as little as possible.
+func residueValue(genome []int, slot, residue, size int) int {
+
+    if size <= 0 {
+        return residue
+    }
+
+    old := 0
+
+    if slot >= 0 && slot < len(genome) {
+        old = genome[slot]
+    }
+
+    return (old/size)*size + (residue % size)
+}
+
+// baseSymbolText extracts the base name of a symbol text ("y 0" -> "y",
+// "letter_tail 1" -> "letter").
+func baseSymbolText(text string) string {
+    return strings.TrimSpace(strings.Split(strings.TrimSuffix(text, "_tail"), " ")[0])
+}
+
+// isClassRule reports whether every alternative of the rule is a
+// single terminal (the shape of a character-class rule: vowel,
+// consonant, space).
+func isClassRule(rule IRuleModel) bool {
+
+    alternatives := rule.GetSymbols()
+
+    if len(alternatives) == 0 {
+        return false
+    }
+
+    for _, alt := range alternatives {
+
+        if len(alt) != 1 || alt[0].GetSymbolType() != Terminal {
+            return false
+        }
+    }
+
+    return true
+}
+
+// findClassRuleFor finds the class rule that produces the single
+// terminal `c` (e.g. "l" -> consonant, alternative 6). Returns the
+// rule's name and the alternative index.
+func (g *Genomizer) findClassRuleFor(c string) (string, int, bool) {
+
+    // Deterministic order: map iteration would make the choice of a
+    // class rule nondeterministic across runs.
+    names := make([]string, 0, len(g.GetSymbols()))
+
+    for name := range g.GetSymbols() {
+        names = append(names, name)
+    }
+
+    sort.Strings(names)
+
+    for _, name := range names {
+
+        rule := g.GetSymbols()[name]
+
+        if !isClassRule(rule) {
+            continue
+        }
+
+        for altIdx, alt := range rule.GetSymbols() {
+
+            if alt[0].GetText() == c {
+                return name, altIdx, true
+            }
+        }
+    }
+
+    return "", 0, false
+}
+
+// findParentAltFor finds a rule that elects the class `className` as a
+// single-symbol alternative (e.g. letter -> [consonant], alternative
+// 1). Returns the alternative index and the parent rule's size.
+func (g *Genomizer) findParentAltFor(className string) (int, int, bool) {
+
+    // Deterministic order, cf. findClassRuleFor.
+    names := make([]string, 0, len(g.GetSymbols()))
+
+    for name := range g.GetSymbols() {
+        names = append(names, name)
+    }
+
+    sort.Strings(names)
+
+    for _, name := range names {
+
+        rule := g.GetSymbols()[name]
+
+        for altIdx, alt := range rule.GetSymbols() {
+
+            if len(alt) == 1 && alt[0].GetSymbolType() == NonTerminal &&
+                baseSymbolText(alt[0].GetText()) == className {
+
+                return altIdx, len(rule.GetSymbols()), true
+            }
+        }
+    }
+
+    return 0, 0, false
+}
+
+// classOf returns the class rule name that produces terminal `c`,
+// defaulting to `fallback` if several or none match (the verdict
+// filters the consequence of a wrong guess).
+func (g *Genomizer) classOf(c, fallback string) string {
+
+    if name, _, found := g.findClassRuleFor(c); found {
+        return name
+    }
+
+    return fallback
+}
+
+// classRuleSize returns the number of alternatives of the class rule
+// `className` (1 if unknown: any residue elects the single alternative).
+func (g *Genomizer) classRuleSize(className string) int {
+
+    if rule, exists := g.GetSymbols()[className]; exists {
+        return len(rule.GetSymbols())
+    }
+
+    return 1
+}
+
 
 // CorrectByLinguisticPatterns uses linguistic patterns when correcting
 // suboptimal genomes. This method scans the genome to identify poorly 
@@ -2442,6 +2898,21 @@ func (g *Genomizer) DecodeCodonBlock(block []int) ([][]IRuleModel, error) {
 // multiple transcriptions).
 func (g *Genomizer) DecodeCodonBlockWithDynamicRules(block []int) ([][]IRuleModel, error) {
     g.usedCodons = 0  // Reset before the countdown
+    g.slotTrace = []int{}  // Reset the slot trace alongside
+
+    // v1.4.5 roundtrip fidelity: decoding must be SIDE-EFFECT-FREE on the
+    // shared ncRNA library. The SAFETY 2 branch below POPS unusable
+    // entries from g.dynamicRuleStack; before this restore, every decode
+    // permanently consumed stack context, so re-decoding the SAME genome
+    // (the targeted repair's regeneration gate) yielded a different
+    // phenotype on each attempt — the "unfaithful: regen" declines of
+    // near-optimal individuals. Snapshot the stack and restore it on
+    // every exit; the decode reads the stack, it never owns it.
+    savedDynamicRuleStack := make([]string, len(g.dynamicRuleStack))
+    copy(savedDynamicRuleStack, g.dynamicRuleStack)
+    defer func() {
+        g.dynamicRuleStack = savedDynamicRuleStack
+    }()
     codonIndex := 0
     currentSymbols := []string{g.startRule}
     derivedSymbols := make(map[string]bool)
@@ -2516,6 +2987,7 @@ func (g *Genomizer) DecodeCodonBlockWithDynamicRules(block []int) ([][]IRuleMode
             // Retrieve RNA production.
             rnaProduction := rule.GetSymbols()[0]
             productions = append(productions, rnaProduction)
+            g.slotTrace = append(g.slotTrace, codonIndex)  // site-specific repair: the marker's slot (1:1 with productions)
 
             // Remove ALL symbols from the recursive production of currentSymbols.
             if g.currentRecursiveProduction != nil {
@@ -2646,6 +3118,7 @@ func (g *Genomizer) DecodeCodonBlockWithDynamicRules(block []int) ([][]IRuleMode
 
                 // Add production to the results.
                 productions = append(productions, production)
+                g.slotTrace = append(g.slotTrace, nextCodonIndex)  // site-specific repair: the derived read's slot (1:1 with productions)
 
                 // log.Printf("DecodeCodonBlockWithDynamicRules: Codon %d decoded to production by codon index %d: %v for symbol %q",
                 //     codon, nextCodonIndex, production, currentSymbol)
@@ -2713,6 +3186,8 @@ func (g *Genomizer) DecodeCodonBlockWithDynamicRules(block []int) ([][]IRuleMode
         }
 
         codon := block[codonIndex]
+
+        g.slotTrace = append(g.slotTrace, codonIndex)  // site-specific repair: the sequential read's slot
 
         // -- Debug --
         // log.Printf("DecodeCodonBlockWithDynamicRules: Current codon: %d at index %d", codon, codonIndex)
@@ -3174,6 +3649,18 @@ func (g *Genomizer) EncodeProductionHistoryToCodons(history [][]IRuleModel) []in
 func (g *Genomizer) EncodeProductionHistoryToCodonsWithDynamicRules(history [][]IRuleModel) []int {
     genome := make([]int, 0)
 
+    // v1.4.5 roundtrip fidelity: encoding one individual's history must
+    // not DESTROY the shared rule context other genomes depend on. The
+    // previous hard reset here made every decode after a rebuild read a
+    // different ncRNA library: genomes carrying -1 markers stopped
+    // decoding back to their own phenotype (the "unfaithful" declines of
+    // the targeted repair). Snapshot the caller's context, work on a
+    // fresh state as before, then merge the snapshot back at exit —
+    // mirroring the merge idiom of Genomize (cf. oldDynamicRules).
+    savedDynamicRules := utils.DeepCopyMap(g.dynamicRules)
+    savedDynamicRuleStack := make([]string, len(g.dynamicRuleStack))
+    copy(savedDynamicRuleStack, g.dynamicRuleStack)
+
     // Reset dynamicRules and dynamicRuleStack before processing.
     g.dynamicRules = make(map[string]IRuleModel)
     g.dynamicRuleStack = []string{}
@@ -3605,6 +4092,17 @@ func (g *Genomizer) EncodeProductionHistoryToCodonsWithDynamicRules(history [][]
     // log.Printf("EncodeProductionHistoryToCodonsWithDynamicRules: Dynamic rules: %v", g.dynamicRules)
     // log.Printf("EncodeProductionHistoryToCodonsWithDynamicRules: Dynamic rule stack at end: %v", g.dynamicRuleStack)
     // log.Fatal("EncodeProductionHistoryToCodonsWithDynamicRules: Forced stop at this location")
+
+    // v1.4.5: merge the caller's rule context back — rules added during
+    // THIS encode stay (the rebuilt genome's own regulators), the
+    // pre-existing ones survive untouched (old rules are never
+    // overwritten: a re-encoding of the same history is idempotent).
+    for ruleName, rule := range savedDynamicRules {
+        if _, exists := g.dynamicRules[ruleName]; !exists {
+            g.dynamicRules[ruleName] = rule
+        }
+    }
+    g.dynamicRuleStack = savedDynamicRuleStack
 
     return genome
 }    
@@ -4872,10 +5370,19 @@ func (g *Genomizer) FrequencyOfProduction(candidate []IRuleModel) int {
 // -- No longer in use --
 // Generate produces a phenotype from a genome and a grammar.
 // Parameters:
+// ARCHIVED (v1.4.6): Generate is no longer called. It is kept as a
+// memento of the stochastic alternative — the hybrid selection
+// (1% random / 69% fitness / 30% genome) applied AT DECODE TIME,
+// simulating phenotypes that are never twice the same. The v1.4.6
+// verdict: decoding must be a pure function of the genome; the hybrid
+// survives only where exploration belongs — the creation of NEW
+// individuals (mutation of the pool), cf. the operators.
+//
 // - output: Generated result (phenotype).
 // - usedInput: Index of the codon used in the genome.
 // - input: Genome (list of codons).
 func (g *Genomizer) Generate(
+
     output *string,
     usedInput *int,
     usedWraps *int,
@@ -5007,11 +5514,13 @@ func (g *Genomizer) Generate(
                 
                 // -- Debug --
                 // log.Printf("  → Random exploration: selected production %v", selectedProduction)
+
             } else if randomValue < 0.7 {  // 69% selection by fitness
                 selectedProduction = g.SelectProductionByFitness(codon, rule.GetSymbols())
             
                 // -- Debug --
                 // log.Printf("  → Exploration: selected production by fitness: %v", selectedProduction)
+                
             } else {  // 30% deterministic
                 selectedProduction = g.SelectProductionByGenome(codon, rule.GetSymbols())
             
@@ -5201,6 +5710,17 @@ func (g *Genomizer) GenerateWithDynamicRules(
     wraps := 0
     indexInput := 0  // Index for traversing input[] (includes -1s)
 
+    // v1.4.6 roundtrip fidelity: the slot trace must describe THE
+    // derivation that produces the phenotype — this one. The trace
+    // recorded by DecodeCodonBlockWithDynamicRules belongs to another
+    // derivation (it includes the ncRNA marker reads that this
+    // generator consumes without history entries), which left the
+    // trace one entry ahead of the individual's production history
+    // (the "trace 15 vs history 14" declines). Recorded HERE, at each
+    // production append, the trace is 1:1 with the history by
+    // construction.
+    g.slotTrace = []int{}
+
     unexpandedSymbols := utils.NewQueue[string]()
     unexpandedSymbols.Enqueue(g.startRule)
     pendingTerminals := utils.NewStack[string]()
@@ -5360,16 +5880,21 @@ func (g *Genomizer) GenerateWithDynamicRules(
             }
 
             codon = codon % len(rule.GetSymbols())
-            randomValue := rand.Float64()
-            var selectedProduction []IRuleModel
 
-            if randomValue < 0.01 {
-                selectedProduction = g.SelectProductionByRandom(codon, rule.GetSymbols())
-            } else if randomValue < 0.7 {
-                selectedProduction = g.SelectProductionByFitness(codon, rule.GetSymbols())
-            } else {
-                selectedProduction = g.SelectProductionByGenome(codon, rule.GetSymbols())
-            }
+            // v1.4.6 roundtrip fidelity: DECODING IS A PURE FUNCTION of
+            // the genome. This generator runs only from Genomize (the
+            // decode of an existing individual's genome), never for
+            // creation; the stochastic hybrid (1% random / 69% fitness /
+            // 30% genome) that used to live here made the phenotype of a
+            // KEPT individual irreproducible — it drifted at every
+            // re-decode when rule fitnesses moved, silently re-writing
+            // elites between generations and breaking the slot trace of
+            // the site-specific repair. Exploration belongs to creation:
+            // the hybrid selection survives in Generate. Here, the codon
+            // alone elects the alternative (residue modulo, the inverse
+            // of the encoder).
+            var selectedProduction []IRuleModel
+            selectedProduction = g.SelectProductionByGenome(codon, rule.GetSymbols())
 
             if selectedProduction == nil {
                 return fmt.Errorf("no production selected for symbol %q", currentSymbol)
@@ -5383,6 +5908,7 @@ func (g *Genomizer) GenerateWithDynamicRules(
             }
 
             g.productionHistory = append(g.productionHistory, selectedProduction)
+            g.slotTrace = append(g.slotTrace, codonIndex)  // v1.4.6: the slot read for this production (1:1 with the history)
             derivationType := g.GetDerivationType(selectedProduction)
 
             switch derivationType {
@@ -6282,6 +6808,37 @@ func (g *Genomizer) RebuildGenome(individual *Individual, usePhenotype bool) err
         return fmt.Errorf("failed to regenerate phenotype: %w", err)
     }
 
+    // ROUNDTRIP FIDELITY GUARD (v1.4.3, diagnostic): compare the
+    // history encoded FROM the posited phenotype with the history the
+    // rebuilt genome actually decodes to. The two must be identical
+    // for the genome to be a faithful carrier of the phenotype; when
+    // they diverge, the FIRST divergence is logged with both rules —
+    // the raw material of the fidelity work item (systematic drifts
+    // observed: vowels regenerating as 'y', 'g' as 'd', suggesting a
+    // codon-consumption misalignment around the -1/ncRNA markers
+    // rather than noise).
+    // v1.4.6 verdict rendered: the roundtrip chantier is closed (targeted
+    // repair KEPT, deterministic decode). The rebuild fallback remains a
+    // KNOWN structural infidelity (macro productions no alternative can
+    // encode), guarded by the fitness gate. Keep a BOUNDED drift trace as
+    // the regression guard: if drifts ever surge again, the first ones
+    // must be visible; the full-history DETAIL diagnostics of the closed
+    // investigation are gone.
+    if posited, ok := individual.GetPhenotype().(string); ok && g.GetPhenotype() != posited {
+
+        if n := roundtripDriftLogs.Add(1); n <= 3 {
+            index, expected, got := firstHistoryDivergence(
+                history, g.GetProductionHistory(),
+            )
+
+            log.Printf(
+                "RebuildGenome: ROUNDTRIP DRIFT (#%d, bounded): phenotype %q regenerated as %q (used %d/%d codons): first history divergence at %d: expected %q, decoded %q",
+                n, posited, g.GetPhenotype(), g.GetUsedCodons(), len(genome),
+                index, expected, got,
+            )
+        }
+    }
+
     // -- Debug --
     // log.Printf("RebuildGenome - Genomize: g.dynamicRules: %v", g.dynamicRules)
     // log.Printf("RebuildGenome - Genomize: g.dynamicRuleStack: %v", g.dynamicRuleStack)
@@ -6301,6 +6858,52 @@ func (g *Genomizer) RebuildGenome(individual *Individual, usePhenotype bool) err
     //     individual.GetPhenotype(), individual.GetProductionHistory())
 
     return nil
+}
+
+// roundtripDriftLogs bounds the drift logs of the rebuild fallback (the
+// detailed diagnostic is only needed for the first occurrences).
+var roundtripDriftLogs atomic.Int32
+
+// firstHistoryDivergence compares the history encoded from the posited
+// phenotype with the history the rebuilt genome decodes to, and returns
+// the index and a short description of the FIRST production where they
+// disagree. Identical histories → (-1, "", ""). A length mismatch after
+// a common prefix reports the first extra production of the longer side.
+func firstHistoryDivergence(encoded, decoded [][]IRuleModel) (int, string, string) {
+
+    n := len(encoded)
+
+    if len(decoded) < n {
+        n = len(decoded)
+    }
+
+    describe := func(production []IRuleModel) string {
+
+        texts := make([]string, 0, len(production))
+
+        for _, rule := range production {
+            texts = append(texts, rule.GetText())
+        }
+
+        return strings.Join(texts, " ")
+    }
+
+    for i := 0; i < n; i++ {
+
+        if describe(encoded[i]) != describe(decoded[i]) {
+            return i, describe(encoded[i]), describe(decoded[i])
+        }
+    }
+
+    if len(encoded) > n {
+        return n, describe(encoded[n]), ""
+    }
+
+    if len(decoded) > n {
+        return n, "", describe(decoded[n])
+    }
+
+    return -1, "", ""
 }
 
 // -- Not used yet --

@@ -34,3 +34,17 @@ type IAcquiredProfileSource interface {
 type IAcquiredImmunityBinder interface {
 	BindAcquiredProfiles(source IAcquiredProfileSource)
 }
+
+// IAcquiredImmunityReporter is the optional FEEDBACK contract of acquired
+// immunity (v1.4.1): after every attempted repair, the corrector reports
+// the outcome PER (zone, motif) — never per candidate string. This is
+// the host's only honest channel to tell the learner how its knowledge
+// performed: a source that implements it can build a toxicity memory
+// (stop proposing candidates from motifs whose repairs systematically
+// fail) and redeem motifs on success. kept=true: the repair strictly
+// improved fitness and was kept; kept=false: the candidate was restored
+// (no improvement, or a rebuild failure). A source that does not
+// implement it simply receives no feedback (no behavior change).
+type IAcquiredImmunityReporter interface {
+	ReportRepairOutcome(zone, motif string, kept bool)
+}
