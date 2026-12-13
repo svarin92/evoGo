@@ -48,3 +48,35 @@ type IAcquiredImmunityBinder interface {
 type IAcquiredImmunityReporter interface {
 	ReportRepairOutcome(zone, motif string, kept bool)
 }
+
+/* Cellular fragments (v1.4.7): healthy vs toxic knowledge, per zone */
+
+// ZoneFragments is one grammar zone's immune knowledge, split by its
+// PROMISE: Healthy is the exported profile (the motifs that still
+// vouch for repairs, "seq@class" joined by "|"), Toxic lists the
+// motifs whose repair promise is REVOKED (withdrawn from the export
+// by the module's toxicity memory). The host renders both; it never
+// interprets them (the same protocol as AcquiredProfile).
+type ZoneFragments struct {
+	NonTerminal string   // the grammar zone that learned the knowledge
+	Healthy      string   // "seq@class|seq@class|..." — the exported profile
+	Support      float64  // mean relative support of the exported members
+	Toxic        []string // "seq@class" motifs withdrawn at the toxicity threshold
+}
+
+// ICellularFragmentSource is the optional READ contract by which a
+// hybridization hook exposes its per-zone healthy and toxic motifs.
+// The host type-asserts it (never imports the module): a hook that
+// does not implement it has no toxicity memory to show — silence.
+type ICellularFragmentSource interface {
+	CellularFragments() []ZoneFragments
+}
+
+// ICellularFragmentRenderer is the optional mirror contract on the
+// renderer side: a renderer that implements it receives the zone
+// fragments once per generation (aggregated alongside the immune
+// report). The console renderer stays silent by design — the pool
+// CSV and the web UI carry this knowledge.
+type ICellularFragmentRenderer interface {
+	PrintCellularFragments(generation int, fragments []ZoneFragments)
+}

@@ -1,0 +1,6 @@
+# Build and run artifacts (never the sources).
+*.exe
+debug.txt
+best_ever.dot
+best_individual.dot
+derivation.dot

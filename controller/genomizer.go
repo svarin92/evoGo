@@ -1749,18 +1749,22 @@ func (g *Genomizer) CorrectByAcquiredProfile(
         }
 
         if kept {
-            log.Printf(
-                "CorrectByAcquiredProfile: repair KEPT %q -> %q (fitness %.4f -> %.4f)",
-                phenotypeStr, candidate.phenotype, oldState.GetFitness(), concreteInd.GetFitness(),
-            )
+            // v1.4.7: console silence — the per-candidate repair traces
+            // are commented out (kept here for quick re-enable during
+            // validation runs; the immune report and pool.csv carry
+            // the aggregated knowledge).
+            // log.Printf(
+            //     "CorrectByAcquiredProfile: repair KEPT %q -> %q (fitness %.4f -> %.4f)",
+            //     phenotypeStr, candidate.phenotype, oldState.GetFitness(), concreteInd.GetFitness(),
+            // )
             return true, nil
         }
     }
 
-    log.Printf(
-        "CorrectByAcquiredProfile: %d candidate(s) tried for %q, none strictly improved (fitness %.4f)",
-        len(candidates), phenotypeStr, oldState.GetFitness(),
-    )
+    // log.Printf(
+    //     "CorrectByAcquiredProfile: %d candidate(s) tried for %q, none strictly improved (fitness %.4f)",
+    //     len(candidates), phenotypeStr, oldState.GetFitness(),
+    // )
 
     return false, nil
 }
@@ -1924,10 +1928,11 @@ func (g *Genomizer) tryAcquiredCandidate(
     // cases (it is verdict-filtered, but its roundtrip is unfaithful:
     // cf. the ROUNDTRIP DRIFT traces and the fidelity work item).
     if g.tryTargetedCodonEdit(ind, candidate, oldState, fitnessFunction) {
-        log.Printf(
-            "CorrectByAcquiredProfile: targeted repair KEPT %q -> %q (fitness %.4f -> %.4f)",
-            oldState.GetPhenotype(), ind.GetPhenotype(), oldState.GetFitness(), ind.GetFitness(),
-        )
+        // v1.4.7: console silence (cf. the repair KEPT traces above).
+        // log.Printf(
+        //     "CorrectByAcquiredProfile: targeted repair KEPT %q -> %q (fitness %.4f -> %.4f)",
+        //     oldState.GetPhenotype(), ind.GetPhenotype(), oldState.GetFitness(), ind.GetFitness(),
+        // )
         return true
     }
 
@@ -2001,6 +2006,10 @@ var targetedDeclineLogs atomic.Int32
 // targetedDecline traces (bounded, near-optimal individuals only) why
 // a site-specific repair attempt did not apply. The rebuild fallback
 // takes over in every case.
+// v1.4.7: the parameters feed only the commented trace below — they
+// are deliberately RETAINED (and the three call sites keep passing
+// live values) so re-enabling a validation run is an UNCOMMENT, never
+// a rewrite of the signature and its call sites.
 func targetedDecline(reason, current, candidate string, fitness float64) {
 
     if fitness < 0.5 {
@@ -2008,10 +2017,11 @@ func targetedDecline(reason, current, candidate string, fitness float64) {
     }
 
     if n := targetedDeclineLogs.Add(1); n <= 30 {
-        log.Printf(
-            "CorrectByAcquiredProfile: targeted repair declined (%s): %q -> %q (fitness %.4f)",
-            reason, current, candidate, fitness,
-        )
+        // v1.4.7: console silence (cf. the repair KEPT traces above).
+        // log.Printf(
+        //     "CorrectByAcquiredProfile: targeted repair declined (%s): %q -> %q (fitness %.4f)",
+        //     reason, current, candidate, fitness,
+        // )
     }
 }
 
@@ -6824,20 +6834,25 @@ func (g *Genomizer) RebuildGenome(individual *Individual, usePhenotype bool) err
     // the regression guard: if drifts ever surge again, the first ones
     // must be visible; the full-history DETAIL diagnostics of the closed
     // investigation are gone.
-    if posited, ok := individual.GetPhenotype().(string); ok && g.GetPhenotype() != posited {
-
-        if n := roundtripDriftLogs.Add(1); n <= 3 {
-            index, expected, got := firstHistoryDivergence(
-                history, g.GetProductionHistory(),
-            )
-
-            log.Printf(
-                "RebuildGenome: ROUNDTRIP DRIFT (#%d, bounded): phenotype %q regenerated as %q (used %d/%d codons): first history divergence at %d: expected %q, decoded %q",
-                n, posited, g.GetPhenotype(), g.GetUsedCodons(), len(genome),
-                index, expected, got,
-            )
-        }
-    }
+    // v1.4.7: console silence — the bounded ROUNDTRIP DRIFT trace is
+    // commented out like the repair traces (kept verbatim below for
+    // quick re-enable during validation runs). The fitness gate remains
+    // the operative guard on the rebuild fallback; roundtripDriftLogs
+    // stays for the restored block.
+    // if posited, ok := individual.GetPhenotype().(string); ok && g.GetPhenotype() != posited {
+    //
+    //     if n := roundtripDriftLogs.Add(1); n <= 3 {
+    //         index, expected, got := firstHistoryDivergence(
+    //             history, g.GetProductionHistory(),
+    //         )
+    //
+    //         log.Printf(
+    //             "RebuildGenome: ROUNDTRIP DRIFT (#%d, bounded): phenotype %q regenerated as %q (used %d/%d codons): first history divergence at %d: expected %q, decoded %q",
+    //             n, posited, g.GetPhenotype(), g.GetUsedCodons(), len(genome),
+    //             index, expected, got,
+    //         )
+    //     }
+    // }
 
     // -- Debug --
     // log.Printf("RebuildGenome - Genomize: g.dynamicRules: %v", g.dynamicRules)
@@ -6869,6 +6884,11 @@ var roundtripDriftLogs atomic.Int32
 // the index and a short description of the FIRST production where they
 // disagree. Identical histories → (-1, "", ""). A length mismatch after
 // a common prefix reports the first extra production of the longer side.
+//
+// v1.4.7: deliberately RETAINED although its only caller (the bounded
+// ROUNDTRIP DRIFT trace) is commented out — it is part of the console
+// silence kit, kept so re-enabling a validation run is an UNCOMMENT,
+// never a rewrite. Same for roundtripDriftLogs above.
 func firstHistoryDivergence(encoded, decoded [][]IRuleModel) (int, string, string) {
 
     n := len(encoded)

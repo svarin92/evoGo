@@ -43,4 +43,12 @@ type StepConfig struct {
 	Replacement  ReplacementFunc  // generational replacement
 	Selection    SelectionFunc    // parental selection
 	Fitness      FitnessFunc      // evaluation of phenotypes
+
+	// Hook (v1.4.7): the hybridization hook attached to the search —
+	// nil-safe by contract. Step's cellular-fragments assertion point
+	// reads it (ICellularFragmentSource): absent hook or absent
+	// renderer contract: silence, no fallback. The SAME object the
+	// genomizer holds (SetHybridizationHook): no copy of the module's
+	// state, only the shared reference.
+	Hook         IHybridizationHook
 }

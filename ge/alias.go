@@ -38,12 +38,17 @@ type (
 	// v1.4.0: acquired immunity (consolidated emerging profiles).
 	IAcquiredProfileSource  = interfaces.IAcquiredProfileSource
 	IAcquiredImmunityBinder = interfaces.IAcquiredImmunityBinder
+
+	// v1.4.7: cellular fragments (healthy vs toxic motifs, per zone).
+	ICellularFragmentSource   = interfaces.ICellularFragmentSource
+	ICellularFragmentRenderer = interfaces.ICellularFragmentRenderer
 )
 
 // Structures imported to ensure architectural consistency.
 type (
 	ImmuneReport       = interfaces.ImmuneReport
 	IndividualFix      = interfaces.IndividualFix
+	ZoneFragments      = interfaces.ZoneFragments
 )
 
 // Alias ​​for concrete types.

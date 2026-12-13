@@ -72,6 +72,20 @@ type NotableFix struct {
 	Mechanism string  `json:"mechanism"` // "ncrna" | "lymphocyte" | "enzyme"
 }
 
+// FragmentRow: one grammar zone's immune knowledge, split by promise.
+type FragmentRow struct {
+	NonTerminal string   `json:"nonTerminal"` // the zone (a derivation symbol)
+	Healthy     []string `json:"healthy"`     // exported motifs ("seq@class")
+	Toxic       []string `json:"toxic"`       // withdrawn motifs (revoked promise)
+	Support     float64  `json:"support"`
+}
+
+// FragmentsPayload: the cellular fragments of a generation, zone by zone.
+type FragmentsPayload struct {
+	Generation int           `json:"generation"`
+	Rows       []FragmentRow `json:"rows"`
+}
+
 // PopulationRow: a population individual for the daisyUI table.
 type PopulationRow struct {
 	Phenotype string  `json:"phenotype"`
@@ -301,6 +315,49 @@ func (w *WebRenderer) PrintImmuneReport(report ImmuneReport) {
 		w.delegate.PrintImmuneReport(report)
 	}
 
+}
+
+// PrintCellularFragments implements the optional ICellularFragmentRenderer
+// contract (v1.4.7): it publishes the zone-by-zone split of the hybrid
+// module's knowledge into healthy (exported) and toxic (revoked) motifs.
+// The WebRenderer never interprets the motifs — "seq@class" is the shared
+// protocol, the browser renders it verbatim.
+func (w *WebRenderer) PrintCellularFragments(generation int, fragments []ZoneFragments) {
+
+	if len(fragments) == 0 {
+		return // honest silence: no knowledge, no event
+	}
+
+	rows := make([]FragmentRow, 0, len(fragments))
+
+	for _, f := range fragments {
+		rows = append(rows, FragmentRow{
+			NonTerminal: f.NonTerminal,
+			Healthy:     splitMotifs(f.Healthy),
+			Toxic:       f.Toxic,
+			Support:     f.Support,
+		})
+	}
+
+	w.emit("fragments", FragmentsPayload{Generation: generation, Rows: rows})
+
+	if w.delegate != nil {
+		if rep, ok := w.delegate.(ICellularFragmentRenderer); ok {
+			rep.PrintCellularFragments(generation, fragments)
+		}
+	}
+
+}
+
+// splitMotifs splits a "seq@class|seq@class" profile into its members,
+// preserving the module's order. An empty profile yields an empty slice.
+func splitMotifs(profile string) []string {
+
+	if profile == "" {
+		return nil
+	}
+
+	return strings.Split(profile, "|")
 }
 
 // PrintStats outputs the generation statistics (fitness curve).

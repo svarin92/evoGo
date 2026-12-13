@@ -48,6 +48,7 @@ function dispatch(ev) {
     case "individual": onIndividual(ev.payload); break;
     case "derivation": onDerivation(ev.payload); break;
     case "immune":      onImmune(ev.payload); break;
+    case "fragments":   onFragments(ev.payload); break;
   }
 }
 
@@ -85,6 +86,8 @@ function renderGeneration(gen) {
   const pop = (snapshots[gen] || {}).population;
   const imm = (snapshots[gen] || {}).immune;
   if (imm) renderImmune(imm); // rapport immunitaire rejoué en relecture
+  const frag = (snapshots[gen] || {}).fragments;
+  if (frag) renderFragments(frag); // fragments cellulaires rejoués en relecture
   const tb = $("popBody");
   tb.innerHTML = "";
   $("popMeta").textContent = pop
@@ -143,6 +146,41 @@ function onDerivation(p) {
       : s.fitness >= 0.5 ? "badge-warning" : "badge-error";
     d.insertAdjacentHTML("beforeend",
       `<span class="badge ${cls}">${s.index}. ${s.symbol} <b>${s.fitness.toFixed(2)}</b></span>`);
+  }
+}
+
+/* --- Fragments cellulaires : motifs sains vs toxiques, par zone --- */
+let currentFragments = null; // dernier évènement reçu (affichage temps réel)
+
+function onFragments(p) {
+  snapshots[p.generation] = Object.assign(snapshots[p.generation] || {}, { fragments: p });
+  currentFragments = p;
+  if (viewGen === null || p.generation === viewGen) renderFragments(p);
+}
+
+function renderFragments(p) {
+  const box = $("fragments");
+  box.innerHTML = "";
+  if (!p || !p.rows || p.rows.length === 0) {
+    box.insertAdjacentHTML("beforeend",
+      `<p class="text-xs opacity-60">aucune connaissance consolidée</p>`);
+    return;
+  }
+  for (const r of p.rows) {
+    let badges = "";
+    for (const m of (r.healthy || [])) {
+      badges += `<span class="badge badge-sm bg-[#8b5cf6] border-[#8b5cf6] text-white font-mono">${m}</span>`;
+    }
+    for (const m of (r.toxic || [])) {
+      badges += `<span class="badge badge-sm bg-[#ef4444] border-[#ef4444] text-white font-mono line-through" title="promesse de réparation révoquée (mémoire de toxicité)">${m}</span>`;
+    }
+    if (badges === "") badges = `<span class="text-xs opacity-60">silence honnête (aucun motif exporté)</span>`;
+    box.insertAdjacentHTML("beforeend",
+      `<div class="flex flex-wrap items-center gap-1">` +
+      `<span class="badge badge-ghost font-mono">${r.nonTerminal}</span>` +
+      badges +
+      (r.support ? `<span class="text-xs opacity-50">support ${r.support.toFixed(2)}</span>` : "") +
+      `</div>`);
   }
 }
 

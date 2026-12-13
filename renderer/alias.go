@@ -20,10 +20,14 @@ type (
  
 	IRenderer                  = interfaces.IRenderer
 
+	// v1.4.7: optional mirror contract for the cellular fragments.
+	ICellularFragmentRenderer  = interfaces.ICellularFragmentRenderer
+
 	IRuleModel                 = interfaces.IRuleModel
 )
 
 // Structures imported to ensure architectural consistency.
 type (
 	ImmuneReport               = interfaces.ImmuneReport
+	ZoneFragments              = interfaces.ZoneFragments
 )

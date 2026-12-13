@@ -149,6 +149,7 @@ func SearchLoop(
 		Replacement: replacementFunc,
 		Selection:   selectionFunc,
 		Fitness:     fitnessFunction,
+		Hook:        cfg.hook,  // v1.4.7: the fragments assertion point reads it
 	}
 
 	for ; generation <= maxGenerations+1; generation++ {
@@ -604,6 +605,22 @@ func Step(
 
 	// Only one publication per generation.
 	cfg.Renderer.PrintImmuneReport(report)
+
+	// Cellular fragments (v1.4.7): the zone-by-zone split of the
+	// module's knowledge into healthy (exported) and toxic (revoked)
+	// motifs. OPTIONAL ON BOTH SIDES — the hook exposes the read
+	// contract (ICellularFragmentSource), the renderer the mirror
+	// contract (ICellularFragmentRenderer); absent either: silence,
+	// no fallback, no behavior change. This assertion point is the
+	// only place where the module's knowledge and the renderer meet:
+	// the host never imports the module.
+	if cfg.Hook != nil {
+		if src, ok := cfg.Hook.(ICellularFragmentSource); ok {
+			if rep, ok := cfg.Renderer.(ICellularFragmentRenderer); ok {
+				rep.PrintCellularFragments(cfg.Generation, src.CellularFragments())
+			}
+		}
+	}
 
 	// 7. Updating meta-knowledge (before correction).
 	population.UpdateSuccessfulProductions(newIndividuals)
