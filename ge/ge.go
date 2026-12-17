@@ -84,8 +84,15 @@ func SearchLoop(
 	cfg := new(SearchConfig)
     for _, opt := range opts { opt(cfg) }
 
-	// Create a template function.
+	// Create a template function. WithTemplate() (v1.4.8): the host
+    // may replace the single-target coercion with a per-individual
+    // template (multi-modal regimes) — the ncrna rung stays alive,
+    // only its direction becomes plural.
     templateFunc := evaluator.NewTemplate(target)
+	
+    if cfg.templateOverride != nil {
+        templateFunc = cfg.templateOverride
+    }
 
 	// Create the initial population.
     population, err := NewPopulation(populationSize, grammar)
@@ -145,6 +152,10 @@ func SearchLoop(
 		Elite:       eliteSize,
 		Tournament:  tournamentSize,
 		Renderer:    r,  // the renderer traverses down to the immune corrections
+
+		// Template (v1.4.8): the built-in target template, or the host's
+		// override (WithTemplate) — the ncrna rung stays alive in
+		// every regime, only its direction may become plural.
 		Template:    templateFunc,
 		Replacement: replacementFunc,
 		Selection:   selectionFunc,
@@ -366,8 +377,14 @@ func Step(
 			// Apply the corrections in order.
 			if isIndividual && !concreteInd.GetExhausted() && concreteInd.GetFitness() > 0.0 {  // All "sick" individuals are treated
 			
-				// (Non-coding RNAs): Rapid and adaptive response (such as 
+				// (Non-coding RNAs): Rapid and adaptive response (such as
 				// ncRNAs that regulate gene expression in real time).
+				// NIL-SAFE GUARD (v1.4.8): a nil Template must never
+				// panic the cascade — the rung is skipped and the
+				// remaining rungs proceed. In practice the template is
+				// ALWAYS alive: the built-in target template, or the
+				// host's WithTemplate override (plural antibody).
+                if cfg.Template != nil {
                 if ok, err := population.CorrectByTemplate(concreteInd, cfg.Template, cfg.Fitness); err != nil {
                     
 					// -- Error --
@@ -395,8 +412,10 @@ func Step(
 					})
                 
 					if concreteInd.GetFitness() >= 1.0 { continue }  // Move to the next individual if the target is reached
-                
+
 				}
+
+                } // end of the nil-safe template guard (v1.4.8)
 
 			// -- Debug --
         	// log.Printf("RepairIndividual: individual.dynamicRules after CorrectByTemplate: %v", concreteInd.GetDynamicRules())
